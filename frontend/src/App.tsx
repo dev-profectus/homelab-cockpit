@@ -1,0 +1,669 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Activity,
+  BatteryCharging,
+  Box,
+  Cpu,
+  Database,
+  HardDrive,
+  KeyRound,
+  MemoryStick,
+  Power,
+  RefreshCw,
+  Search,
+  Server,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+  Thermometer,
+  Zap,
+} from "lucide-react";
+import type { OverviewResponse, WakeResponse } from "./types";
+
+function formatTimestamp(iso: string | null): string {
+  if (!iso) return "No snapshot recorded";
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso;
+  return dt.toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function ProgressBar({
+  percent,
+  colorClass,
+}: {
+  percent: number;
+  colorClass: string;
+}) {
+  const clamped = Math.max(0, Math.min(100, percent));
+  return (
+    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+      <div
+        className={`h-full rounded-full transition-all duration-500 ${colorClass}`}
+        style={{ width: `${clamped}%` }}
+      />
+    </div>
+  );
+}
+
+export default function App() {
+  const [data, setData] = useState<OverviewResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | "running" | "healthy" | "other">("all");
+  const [actionToken, setActionToken] = useState<string>(
+    () => sessionStorage.getItem("cockpit_action_token") ?? ""
+  );
+  const [waking, setWaking] = useState(false);
+  const [wakeBanner, setWakeBanner] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
+
+  const fetchOverview = useCallback(async () => {
+    try {
+      const res = await fetch("/api/overview");
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      const payload = (await res.json()) as OverviewResponse;
+      setData(payload);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to fetch telemetry");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchOverview();
+  }, [fetchOverview]);
+
+  useEffect(() => {
+    if (!autoRefresh) return;
+    const id = window.setInterval(() => {
+      void fetchOverview();
+    }, 10000);
+    return () => window.clearInterval(id);
+  }, [autoRefresh, fetchOverview]);
+
+  const handleTokenChange = (val: string) => {
+    setActionToken(val);
+    if (val) {
+      sessionStorage.setItem("cockpit_action_token", val);
+    } else {
+      sessionStorage.removeItem("cockpit_action_token");
+    }
+  };
+
+  const handleWakeGpu = async () => {
+    setWaking(true);
+    setWakeBanner(null);
+    try {
+      const headers: Record<string, string> = {};
+      if (actionToken.trim()) {
+        headers["X-Action-Token"] = actionToken.trim();
+      }
+      const res = await fetch("/api/gpu/wake", { method: "POST", headers });
+      const body = (await res.json()) as Partial<WakeResponse> & { detail?: string };
+      if (!res.ok) {
+        setWakeBanner({
+          ok: false,
+          text: body.detail ?? `Wake failed (HTTP ${res.status})`,
+        });
+        return;
+      }
+      setWakeBanner({
+        ok: true,
+        text: body.message ?? "Wake-on-LAN packet sent.",
+      });
+      await fetchOverview();
+    } catch (err) {
+      setWakeBanner({
+        ok: false,
+        text: err instanceof Error ? err.message : "Network error",
+      });
+    } finally {
+      setWaking(false);
+    }
+  };
+
+  const filteredContainers = useMemo(() => {
+    if (!data) return [];
+    const q = query.trim().toLowerCase();
+    return data.containers.filter((c) => {
+      const matchesQuery =
+        !q || c.name.toLowerCase().includes(q) || c.image.toLowerCase().includes(q);
+      if (!matchesQuery) return false;
+      if (filter === "running") return c.state === "running";
+      if (filter === "healthy") return c.health === "healthy";
+      if (filter === "other") return c.state !== "running";
+      return true;
+    });
+  }, [data, query, filter]);
+
+  const runningCount = useMemo(
+    () => (data ? data.containers.filter((c) => c.state === "running").length : 0),
+    [data]
+  );
+
+  if (loading && !data) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-300">
+        <div className="flex items-center gap-3 text-sm">
+          <RefreshCw className="h-5 w-5 animate-spin text-emerald-400" />
+          Loading Homelab Cockpit telemetry...
+        </div>
+      </div>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-950 p-6">
+        <div className="max-w-md rounded-2xl border border-rose-500/40 bg-slate-900 p-6 text-center">
+          <ShieldAlert className="mx-auto mb-3 h-8 w-8 text-rose-400" />
+          <h1 className="text-lg font-semibold text-white">Telemetry Unavailable</h1>
+          <p className="mt-1 text-sm text-slate-400">{error}</p>
+          <button
+            onClick={() => void fetchOverview()}
+            className="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500"
+          >
+            <RefreshCw className="h-4 w-4" /> Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!data) return null;
+
+  const ramPercent = (data.host.ram_used_gb / data.host.ram_total_gb) * 100;
+  const gpuOnline = data.gpu.state === "online";
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        {/* Header */}
+        <header className="flex flex-col gap-4 border-b border-slate-800/80 pb-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+              <Server className="h-6 w-6" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-bold tracking-tight text-white">
+                  Homelab Cockpit
+                </h1>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide ${
+                    data.mode === "live"
+                      ? "border border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                      : "border border-amber-500/40 bg-amber-500/15 text-amber-300"
+                  }`}
+                >
+                  {data.mode === "live" ? "Live Production" : "Interactive Demo"}
+                </span>
+                <span className="rounded-md bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-400">
+                  v{data.version}
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-slate-400">
+                {data.host.hostname} · {data.host.os_name} · Uptime {data.host.uptime_human}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setAutoRefresh((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                autoRefresh
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                  : "border-slate-700 bg-slate-900 text-slate-400"
+              }`}
+            >
+              <Activity className="h-3.5 w-3.5" />
+              Auto-refresh {autoRefresh ? "ON" : "OFF"}
+            </button>
+            <button
+              onClick={() => void fetchOverview()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-600 hover:bg-slate-800"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Refresh
+            </button>
+          </div>
+        </header>
+
+        {/* Top KPI Row */}
+        <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span className="flex items-center gap-1.5 font-medium">
+                <Cpu className="h-4 w-4 text-sky-400" /> CPU Load
+              </span>
+              {data.host.cpu_temp_c !== null && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-2 py-0.5 font-mono text-slate-300">
+                  <Thermometer className="h-3 w-3 text-amber-400" />
+                  {data.host.cpu_temp_c.toFixed(0)} °C
+                </span>
+              )}
+            </div>
+            <p className="mt-2 text-2xl font-bold text-white">
+              {data.host.cpu_percent.toFixed(1)}%
+            </p>
+            <div className="mt-3">
+              <ProgressBar
+                percent={data.host.cpu_percent}
+                colorClass={data.host.cpu_percent > 85 ? "bg-rose-500" : "bg-sky-400"}
+              />
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span className="flex items-center gap-1.5 font-medium">
+                <MemoryStick className="h-4 w-4 text-violet-400" /> Memory
+              </span>
+              <span className="font-mono">{ramPercent.toFixed(0)}%</span>
+            </div>
+            <p className="mt-2 text-2xl font-bold text-white">
+              {data.host.ram_used_gb.toFixed(1)}{" "}
+              <span className="text-sm font-normal text-slate-400">
+                / {data.host.ram_total_gb.toFixed(1)} GB
+              </span>
+            </p>
+            <div className="mt-3">
+              <ProgressBar
+                percent={ramPercent}
+                colorClass={ramPercent > 85 ? "bg-rose-500" : "bg-violet-400"}
+              />
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span className="flex items-center gap-1.5 font-medium">
+                <BatteryCharging className="h-4 w-4 text-emerald-400" /> Built-In UPS
+              </span>
+              {data.host.battery_limit_percent !== null && (
+                <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 font-mono text-emerald-300">
+                  Cap {data.host.battery_limit_percent}%
+                </span>
+              )}
+            </div>
+            <p className="mt-2 text-2xl font-bold text-white">
+              {data.host.battery_percent !== null ? `${data.host.battery_percent}%` : "AC Only"}
+            </p>
+            <div className="mt-3">
+              <ProgressBar
+                percent={data.host.battery_percent ?? 100}
+                colorClass="bg-emerald-400"
+              />
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span className="flex items-center gap-1.5 font-medium">
+                <Box className="h-4 w-4 text-teal-400" /> Containers
+              </span>
+              <span className="inline-flex items-center gap-1 text-emerald-400">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" /> Zero docker.sock
+              </span>
+            </div>
+            <p className="mt-2 text-2xl font-bold text-white">
+              {runningCount}{" "}
+              <span className="text-sm font-normal text-slate-400">
+                / {data.containers.length} running
+              </span>
+            </p>
+            <p className="mt-3 text-xs text-slate-400">
+              Updated {formatTimestamp(data.generated_at)}
+            </p>
+          </div>
+        </section>
+
+        {/* Control & Security Row */}
+        <section className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
+          {/* GPU Worker */}
+          <div className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+            <div>
+              <div className="flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <Zap className="h-4 w-4 text-amber-400" /> {data.gpu.name}
+                </h2>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase ${
+                    gpuOnline
+                      ? "bg-emerald-500/15 text-emerald-300"
+                      : "bg-slate-800 text-slate-300"
+                  }`}
+                >
+                  {gpuOnline ? "Online" : data.gpu.state}
+                </span>
+              </div>
+
+              <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+                <p className="text-xs font-medium text-slate-400">Loaded VRAM Models</p>
+                {data.gpu.loaded_models.length > 0 ? (
+                  <ul className="mt-2 space-y-1">
+                    {data.gpu.loaded_models.map((m) => (
+                      <li key={m} className="font-mono text-xs text-emerald-300">
+                        • {m}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    {gpuOnline ? "Online — 0 models currently loaded" : "Asleep (S3) — zero idle draw"}
+                  </p>
+                )}
+              </div>
+              <p className="mt-2.5 text-xs text-slate-400">{data.gpu.auto_sleep_policy}</p>
+            </div>
+
+            <div className="mt-4 space-y-2.5">
+              {data.mode === "live" && (
+                <div className="relative">
+                  <KeyRound className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+                  <input
+                    type="password"
+                    value={actionToken}
+                    onChange={(e) => handleTokenChange(e.target.value)}
+                    placeholder="X-Action-Token (session only)"
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2 pl-9 pr-3 text-xs text-slate-200 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <button
+                onClick={() => void handleWakeGpu()}
+                disabled={waking || !data.gpu.wol_configured}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Power className="h-4 w-4" />
+                {waking ? "Broadcasting Magic Packet..." : "Wake RTX 3080 (WoL)"}
+              </button>
+
+              {wakeBanner && (
+                <p
+                  className={`rounded-lg px-3 py-2 text-xs ${
+                    wakeBanner.ok
+                      ? "border border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                      : "border border-rose-500/30 bg-rose-500/10 text-rose-300"
+                  }`}
+                >
+                  {wakeBanner.text}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* AdGuard Home */}
+          <div className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+            <div>
+              <div className="flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <Shield className="h-4 w-4 text-emerald-400" /> AdGuard Home DNS
+                </h2>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    data.adguard.reachable
+                      ? "bg-emerald-500/15 text-emerald-300"
+                      : "bg-slate-800 text-slate-400"
+                  }`}
+                >
+                  {data.adguard.reachable ? "Protected" : "Unconfigured"}
+                </span>
+              </div>
+
+              <div className="mt-4 flex items-baseline gap-2">
+                <span className="text-3xl font-bold text-emerald-400">
+                  {data.adguard.blocked_percent.toFixed(1)}%
+                </span>
+                <span className="text-xs text-slate-400">queries blocked</span>
+              </div>
+
+              <div className="mt-3">
+                <ProgressBar percent={data.adguard.blocked_percent} colorClass="bg-emerald-400" />
+              </div>
+
+              <dl className="mt-5 grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5">
+                  <dt className="text-[11px] text-slate-400">Total DNS</dt>
+                  <dd className="mt-1 font-mono text-sm font-semibold text-white">
+                    {data.adguard.total_queries.toLocaleString()}
+                  </dd>
+                </div>
+                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5">
+                  <dt className="text-[11px] text-slate-400">Blocked</dt>
+                  <dd className="mt-1 font-mono text-sm font-semibold text-rose-300">
+                    {data.adguard.blocked_queries.toLocaleString()}
+                  </dd>
+                </div>
+                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5">
+                  <dt className="text-[11px] text-slate-400">Avg Latency</dt>
+                  <dd className="mt-1 font-mono text-sm font-semibold text-sky-300">
+                    {data.adguard.avg_processing_ms.toFixed(1)} ms
+                  </dd>
+                </div>
+              </dl>
+            </div>
+            <p className="mt-4 text-xs text-slate-400">
+              Network-wide IPv4 + IPv6 Link-Local DNS · Upstream Quad9 DoH
+            </p>
+          </div>
+
+          {/* Mini-SOC + Restic Backup */}
+          <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+            <div>
+              <div className="flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+                  {data.soc.active_cooldown_alerts > 0 ? (
+                    <ShieldAlert className="h-4 w-4 text-rose-400" />
+                  ) : (
+                    <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                  )}
+                  Mini-SOC (`log-sentinel`)
+                </h2>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    data.soc.reachable
+                      ? "bg-emerald-500/15 text-emerald-300"
+                      : "bg-slate-800 text-slate-400"
+                  }`}
+                >
+                  {data.soc.reachable ? `v${data.soc.service_version ?? "active"}` : "Offline"}
+                </span>
+              </div>
+              <div className="mt-3 flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2.5 text-xs">
+                <span className="text-slate-400">Active HIGH/CRITICAL alerts (1h)</span>
+                <span
+                  className={`font-mono font-bold ${
+                    data.soc.active_cooldown_alerts > 0 ? "text-rose-400" : "text-emerald-400"
+                  }`}
+                >
+                  {data.soc.active_cooldown_alerts}
+                </span>
+              </div>
+              <p className="mt-2 truncate font-mono text-[11px] text-slate-500">
+                Sources: {data.soc.monitored_sources.join(", ")}
+              </p>
+            </div>
+
+            <div className="border-t border-slate-800 pt-4">
+              <div className="flex items-center justify-between">
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <Database className="h-4 w-4 text-sky-400" /> Offsite Backup
+                </h3>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase ${
+                    data.backup.status === "healthy"
+                      ? "bg-emerald-500/15 text-emerald-300"
+                      : "bg-amber-500/15 text-amber-300"
+                  }`}
+                >
+                  {data.backup.status}
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-slate-300">{data.backup.engine}</p>
+              <p className="mt-1 text-xs text-slate-400">
+                Last snapshot:{" "}
+                <span className="font-mono text-slate-200">
+                  {formatTimestamp(data.backup.last_snapshot_at)}
+                </span>
+              </p>
+              <p className="mt-1 text-[11px] text-slate-500">
+                Retention: {data.backup.retention_policy} · {data.backup.target}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Storage & SMART Row */}
+        <section className="mt-6 rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+            <HardDrive className="h-4 w-4 text-sky-400" /> Storage & SMART Health
+          </h2>
+          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+            {data.storage.map((disk) => (
+              <div
+                key={`${disk.device}-${disk.mount}`}
+                className="rounded-xl border border-slate-800 bg-slate-950/70 p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="font-mono text-sm font-semibold text-white">
+                      {disk.mount}
+                    </span>
+                    <span className="ml-2 font-mono text-xs text-slate-500">{disk.device}</span>
+                    <p className="text-xs text-slate-400">{disk.model}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {disk.temp_c !== null && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-2 py-0.5 font-mono text-xs text-slate-300">
+                        <Thermometer className="h-3 w-3 text-amber-400" />
+                        {disk.temp_c} °C
+                      </span>
+                    )}
+                    <span
+                      className={`rounded-md px-2 py-0.5 font-mono text-xs font-semibold ${
+                        disk.smart_status === "PASSED"
+                          ? "bg-emerald-500/15 text-emerald-300"
+                          : "bg-amber-500/15 text-amber-300"
+                      }`}
+                    >
+                      SMART {disk.smart_status}
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <div className="mb-1.5 flex justify-between text-xs text-slate-400">
+                    <span>
+                      {disk.used_gb.toFixed(1)} GB / {disk.total_gb.toFixed(1)} GB
+                    </span>
+                    <span className="font-mono">{disk.used_percent.toFixed(1)}%</span>
+                  </div>
+                  <ProgressBar
+                    percent={disk.used_percent}
+                    colorClass={disk.used_percent > 85 ? "bg-rose-500" : "bg-sky-400"}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Docker Containers Table */}
+        <section className="mt-6 rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+              <Box className="h-4 w-4 text-teal-400" /> Docker Containers (
+              {filteredContainers.length})
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Filter container or image..."
+                  className="rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-slate-200 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+              {(["all", "running", "healthy", "other"] as const).map((key) => (
+                <button
+                  key={key}
+                  onClick={() => setFilter(key)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-medium capitalize transition ${
+                    filter === key
+                      ? "bg-emerald-600 text-white"
+                      : "border border-slate-700 bg-slate-950 text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  {key}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400">
+                <tr>
+                  <th className="py-2.5 pr-4">Container</th>
+                  <th className="py-2.5 pr-4">Image</th>
+                  <th className="py-2.5 pr-4">Status</th>
+                  <th className="py-2.5 pr-4">State</th>
+                  <th className="py-2.5">Health</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/70">
+                {filteredContainers.map((c) => (
+                  <tr key={c.name} className="hover:bg-slate-800/30">
+                    <td className="py-2.5 pr-4 font-mono font-semibold text-white">{c.name}</td>
+                    <td className="py-2.5 pr-4 font-mono text-slate-400">{c.image}</td>
+                    <td className="py-2.5 pr-4 text-slate-300">{c.status}</td>
+                    <td className="py-2.5 pr-4">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          c.state === "running"
+                            ? "bg-emerald-500/15 text-emerald-300"
+                            : "bg-rose-500/15 text-rose-300"
+                        }`}
+                      >
+                        {c.state}
+                      </span>
+                    </td>
+                    <td className="py-2.5">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                          c.health === "healthy"
+                            ? "bg-teal-500/15 text-teal-300"
+                            : "bg-slate-800 text-slate-400"
+                        }`}
+                      >
+                        {c.health}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

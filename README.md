@@ -1,0 +1,62 @@
+# Homelab Cockpit
+
+[![CI & Security](https://github.com/dev-profectus/homelab-cockpit/actions/workflows/ci.yml/badge.svg)](https://github.com/dev-profectus/homelab-cockpit/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/FastAPI-Python_3.13-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![React](https://img.shields.io/badge/React_19-TypeScript_%2B_Tailwind_v4-38BDF8?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
+[![GHCR](https://img.shields.io/badge/Container-GHCR_Non--Root-2496ED?style=flat-square&logo=docker&logoColor=white)](https://github.com/dev-profectus/homelab-cockpit/pkgs/container/homelab-cockpit)
+
+A security-first **Homelab Control Panel** built with **FastAPI** and **React + TypeScript + Tailwind CSS**, designed to monitor containers, SMART disk health, encrypted Restic backups, AdGuard Home DNS filtering, Mini-SOC (`log-sentinel`) alerts, and on-demand RTX GPU Wake-on-LAN — **without mounting `/var/run/docker.sock` inside the web container**.
+
+---
+
+## Security-First Architecture
+
+```mermaid
+flowchart LR
+    Host["Ubuntu Host Collector<br/>(systemd timer -> 0644 JSON)"] -->|":ro bind mount"| App["homelab-cockpit<br/>Non-Root UID 10001 | read_only<br/>cap_drop ALL | 0 docker.sock"]
+    SOC["log-sentinel Mini-SIEM<br/>(:8095 + shipper state :ro)"] --> App
+    AG["AdGuard Home API<br/>(/control/stats)"] --> App
+    App -->|"UDP WoL Magic Packet<br/>(X-Action-Token fail-closed)"| GPU["RTX 3080 GPU Worker<br/>(Ollama /api/ps + Auto-Sleep)"]
+    Caddy["Caddy Internal HTTPS<br/>(remote_ip allowlist)"] --> App
+```
+
+- **Zero Docker Socket Exposure:** Avoids CIS/CWE `CG003` completely — the web container only reads an atomic `:ro` JSON snapshot produced by [`collector/cockpit-collector.py`](collector/cockpit-collector.py).
+- **100/100 Hardened Compose:** [`docker-compose.example.yml`](docker-compose.example.yml) passes [`compose-guard`](https://github.com/dev-profectus/compose-guard) (`read_only: true`, `cap_drop: ALL`, `no-new-privileges`, loopback binding, memory cap, healthcheck).
+- **Fail-Closed Mutating Actions:** In `live` mode, `POST /api/gpu/wake` refuses execution (`503`) unless `COCKPIT_ACTION_TOKEN` is set and matched via constant-time `hmac.compare_digest`.
+
+---
+
+## Instant Interactive Demo (1 Command)
+
+Try the full dashboard locally with simulated telemetry and interactive GPU Wake-on-LAN:
+
+```bash
+docker run --rm -p 8097:8000 ghcr.io/dev-profectus/homelab-cockpit:0.1.0
+```
+
+Open `http://127.0.0.1:8097` in your browser.
+
+---
+
+## Local Development
+
+```bash
+# Backend (FastAPI on :8097)
+cd backend
+pip install -e ".[dev]"
+pytest -v
+uvicorn homelab_cockpit.app:app --host 127.0.0.1 --port 8097 --reload
+
+# Frontend (Vite + React/TS on :5173 with /api proxy)
+cd frontend
+npm ci
+npm run dev
+```
+
+---
+
+## Live Deployment
+
+1. Copy `.env.example` to `.env` (`chmod 600`) and set `COCKPIT_MODE=live` plus a strong `COCKPIT_ACTION_TOKEN`.
+2. Install [`collector/cockpit-collector.py`](collector/cockpit-collector.py) under a 30s–60s `systemd` timer writing `/var/lib/homelab-cockpit/snapshot.json`.
+3. Start [`docker-compose.example.yml`](docker-compose.example.yml) behind a reverse proxy with an explicit `remote_ip` allowlist.
