@@ -5,6 +5,7 @@ import {
   Box,
   Cpu,
   Database,
+  Download,
   HardDrive,
   KeyRound,
   MemoryStick,
@@ -94,6 +95,19 @@ export default function App() {
     }, 10000);
     return () => window.clearInterval(id);
   }, [autoRefresh, fetchOverview]);
+
+  const handleExportJson = () => {
+    if (!data) return;
+    const blob = new Blob([JSON.stringify(data, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `homelab-cockpit-${data.mode}-snapshot.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleTokenChange = (val: string) => {
     setActionToken(val);
@@ -240,6 +254,13 @@ export default function App() {
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Refresh
+            </button>
+            <button
+              onClick={handleExportJson}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-600 hover:bg-slate-800"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export JSON
             </button>
           </div>
         </header>
