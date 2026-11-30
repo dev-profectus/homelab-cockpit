@@ -35,7 +35,7 @@ flowchart LR
 Try the full dashboard locally with simulated telemetry and interactive GPU Wake-on-LAN:
 
 ```bash
-docker run --rm -p 8097:8000 ghcr.io/dev-profectus/homelab-cockpit:0.1.1
+docker run --rm -p 8097:8000 ghcr.io/dev-profectus/homelab-cockpit:0.2.0
 ```
 
 Open `http://127.0.0.1:8097` in your browser.
