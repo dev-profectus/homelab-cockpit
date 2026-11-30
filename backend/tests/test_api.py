@@ -1,0 +1,150 @@
+"""Automated test suite for Homelab Cockpit FastAPI backend."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from homelab_cockpit import collectors
+from homelab_cockpit.app import app
+from homelab_cockpit.demo_data import DEMO_STORE
+
+client = TestClient(app)
+
+
+def test_health_demo_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("COCKPIT_MODE", raising=False)
+    res = client.get("/api/health")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "ok"
+    assert body["mode"] == "demo"
+
+
+def test_overview_demo_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COCKPIT_MODE", "demo")
+    res = client.get("/api/overview")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["mode"] == "demo"
+    assert len(body["containers"]) >= 10
+    assert body["adguard"]["reachable"] is True
+    assert body["soc"]["reachable"] is True
+
+
+def test_wake_gpu_demo_toggles_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COCKPIT_MODE", "demo")
+    monkeypatch.delenv("COCKPIT_ACTION_TOKEN", raising=False)
+    DEMO_STORE.gpu_online = False
+    DEMO_STORE.gpu_models = []
+
+    res = client.post("/api/gpu/wake")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["accepted"] is True
+    assert body["gpu"]["state"] == "online"
+
+
+def test_live_mode_reads_snapshot_file(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    snap = tmp_path / "snapshot.json"
+    snap.write_text(
+        json.dumps(
+            {
+                "generated_at": "2026-11-30T17:00:00+00:00",
+                "host": {
+                    "hostname": "homeserver-test",
+                    "os_name": "Ubuntu 26.04.1 LTS",
+                    "uptime_human": "5d 02h",
+                    "cpu_percent": 7.5,
+                    "ram_used_gb": 4.8,
+                    "ram_total_gb": 15.4,
+                    "cpu_temp_c": 46.0,
+                    "battery_percent": 59,
+                    "battery_limit_percent": 60,
+                },
+                "containers": [
+                    {
+                        "name": "caddy",
+                        "image": "caddy:2",
+                        "state": "running",
+                        "status": "Up 5 days",
+                        "health": "healthy",
+                    }
+                ],
+                "storage": [
+                    {
+                        "device": "/dev/sdb",
+                        "mount": "/",
+                        "model": "SSD",
+                        "used_gb": 33.0,
+                        "total_gb": 98.0,
+                        "used_percent": 33.7,
+                        "temp_c": 25,
+                        "smart_status": "PASSED",
+                    }
+                ],
+                "backup": {
+                    "last_snapshot_at": "2026-11-30T03:03:00+00:00",
+                    "status": "healthy",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("COCKPIT_MODE", "live")
+    monkeypatch.setenv("SNAPSHOT_PATH", str(snap))
+    monkeypatch.delenv("ADGUARD_URL", raising=False)
+    monkeypatch.delenv("SIEM_URL", raising=False)
+    monkeypatch.delenv("GPU_OLLAMA_URL", raising=False)
+
+    res = client.get("/api/overview")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["mode"] == "live"
+    assert body["host"]["hostname"] == "homeserver-test"
+    assert len(body["containers"]) == 1
+    assert body["backup"]["status"] == "healthy"
+
+
+def test_live_wake_fail_closed_without_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COCKPIT_MODE", "live")
+    monkeypatch.delenv("COCKPIT_ACTION_TOKEN", raising=False)
+    res = client.post("/api/gpu/wake")
+    assert res.status_code == 503
+
+
+def test_live_wake_rejects_wrong_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COCKPIT_MODE", "live")
+    monkeypatch.setenv("COCKPIT_ACTION_TOKEN", "test-secret-token")
+    res = client.post("/api/gpu/wake", headers={"X-Action-Token": "wrong"})
+    assert res.status_code == 401
+
+
+def test_live_wake_succeeds_with_valid_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    called: list[tuple[str, str]] = []
+
+    def fake_wol(mac: str, bcast: str, port: int = 9) -> None:
+        called.append((mac, bcast))
+
+    monkeypatch.setattr("homelab_cockpit.app.send_wol_magic_packet", fake_wol)
+    monkeypatch.setenv("COCKPIT_MODE", "live")
+    monkeypatch.setenv("COCKPIT_ACTION_TOKEN", "test-secret-token")
+    monkeypatch.setenv("GPU_WOL_MAC", "AA:BB:CC:DD:EE:FF")
+    monkeypatch.setenv("GPU_WOL_BROADCAST", "192.0.2.255")
+    monkeypatch.delenv("GPU_OLLAMA_URL", raising=False)
+
+    res = client.post("/api/gpu/wake", headers={"X-Action-Token": "test-secret-token"})
+    assert res.status_code == 200
+    assert called == [("AA:BB:CC:DD:EE:FF", "192.0.2.255")]
+
+
+def test_wol_rejects_invalid_mac() -> None:
+    with pytest.raises(ValueError):
+        collectors.send_wol_magic_packet("not-a-mac", "192.0.2.255")
