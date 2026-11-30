@@ -148,3 +148,12 @@ def test_live_wake_succeeds_with_valid_token(monkeypatch: pytest.MonkeyPatch) ->
 def test_wol_rejects_invalid_mac() -> None:
     with pytest.raises(ValueError):
         collectors.send_wol_magic_packet("not-a-mac", "192.0.2.255")
+
+
+def test_prometheus_metrics_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COCKPIT_MODE", "demo")
+    res = client.get("/api/metrics")
+    assert res.status_code == 200
+    assert "homelab_cpu_percent" in res.text
+    assert "homelab_containers_running" in res.text
+    assert "homelab_gpu_online" in res.text

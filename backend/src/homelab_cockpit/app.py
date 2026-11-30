@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from homelab_cockpit import __version__
@@ -50,6 +50,42 @@ def health() -> dict[str, str]:
     """Liveness endpoint for container healthchecks and Uptime Kuma."""
     settings = load_settings()
     return {"status": "ok", "version": __version__, "mode": settings.mode}
+
+
+@app.get("/api/metrics", response_class=PlainTextResponse)
+def get_prometheus_metrics() -> PlainTextResponse:
+    """Expose key homelab gauges in Prometheus plaintext exposition format."""
+    ov = get_overview()
+    running = sum(1 for c in ov.containers if c.state == "running")
+    gpu_up = 1 if ov.gpu.state == "online" else 0
+    lines = [
+        "# HELP homelab_cpu_percent Current host CPU utilization percentage.",
+        "# TYPE homelab_cpu_percent gauge",
+        f"homelab_cpu_percent {ov.host.cpu_percent}",
+        "# HELP homelab_ram_used_gb Host RAM used in GiB.",
+        "# TYPE homelab_ram_used_gb gauge",
+        f"homelab_ram_used_gb {ov.host.ram_used_gb}",
+        "# HELP homelab_containers_running Running Docker containers.",
+        "# TYPE homelab_containers_running gauge",
+        f"homelab_containers_running {running}",
+        "# HELP homelab_containers_total Total Docker containers.",
+        "# TYPE homelab_containers_total gauge",
+        f"homelab_containers_total {len(ov.containers)}",
+        "# HELP homelab_adguard_blocked_percent Percentage of DNS queries blocked.",
+        "# TYPE homelab_adguard_blocked_percent gauge",
+        f"homelab_adguard_blocked_percent {ov.adguard.blocked_percent}",
+        "# HELP homelab_soc_active_alerts Active HIGH/CRITICAL Mini-SOC alerts in cooldown.",
+        "# TYPE homelab_soc_active_alerts gauge",
+        f"homelab_soc_active_alerts {ov.soc.active_cooldown_alerts}",
+        "# HELP homelab_gpu_online Whether the RTX GPU worker is online (1) or asleep (0).",
+        "# TYPE homelab_gpu_online gauge",
+        f"homelab_gpu_online {gpu_up}",
+        "",
+    ]
+    return PlainTextResponse(
+        "\n".join(lines),
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )
 
 
 @app.get("/api/overview", response_model=OverviewResponse)
