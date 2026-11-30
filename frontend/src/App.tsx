@@ -474,7 +474,7 @@ export default function App() {
                   ) : (
                     <ShieldCheck className="h-4 w-4 text-emerald-400" />
                   )}
-                  Mini-SOC (`log-sentinel`)
+                  Mini-SOC (log-sentinel)
                 </h2>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${

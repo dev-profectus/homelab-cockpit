@@ -9,6 +9,10 @@ A security-first **Homelab Control Panel** built with **FastAPI** and **React + 
 
 ---
 
+![Homelab Cockpit Demo](docs/demo-dashboard.png)
+
+---
+
 ## Security-First Architecture
 
 ```mermaid
@@ -31,7 +35,7 @@ flowchart LR
 Try the full dashboard locally with simulated telemetry and interactive GPU Wake-on-LAN:
 
 ```bash
-docker run --rm -p 8097:8000 ghcr.io/dev-profectus/homelab-cockpit:0.1.0
+docker run --rm -p 8097:8000 ghcr.io/dev-profectus/homelab-cockpit:0.1.1
 ```
 
 Open `http://127.0.0.1:8097` in your browser.
