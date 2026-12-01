@@ -80,6 +80,9 @@ def get_prometheus_metrics() -> PlainTextResponse:
         "# HELP homelab_gpu_online Whether the RTX GPU worker is online (1) or asleep (0).",
         "# TYPE homelab_gpu_online gauge",
         f"homelab_gpu_online {gpu_up}",
+        "# HELP homelab_snapshot_stale Whether host collector snapshot is older than 120s (1=stale).",
+        "# TYPE homelab_snapshot_stale gauge",
+        f"homelab_snapshot_stale {1 if ov.snapshot_stale else 0}",
         "",
     ]
     return PlainTextResponse(

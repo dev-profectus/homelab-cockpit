@@ -200,10 +200,25 @@ def build_live_overview(settings: Settings) -> OverviewResponse:
         status=str(backup_raw.get("status", "unknown")),
     )
 
+    raw_generated = str(snap.get("generated_at") or "")
+    age_seconds = 0
+    is_stale = not bool(snap)
+    if raw_generated:
+        try:
+            gen_dt = datetime.fromisoformat(raw_generated)
+            if gen_dt.tzinfo is None:
+                gen_dt = gen_dt.replace(tzinfo=UTC)
+            age_seconds = max(0, int((datetime.now(UTC) - gen_dt).total_seconds()))
+            is_stale = age_seconds > 120
+        except ValueError:
+            is_stale = True
+
     return OverviewResponse(
         mode="live",
         version=__version__,
-        generated_at=str(snap.get("generated_at") or datetime.now(UTC).isoformat()),
+        generated_at=raw_generated or datetime.now(UTC).isoformat(),
+        snapshot_age_seconds=age_seconds,
+        snapshot_stale=is_stale,
         host=host,
         containers=containers,
         storage=storage,
