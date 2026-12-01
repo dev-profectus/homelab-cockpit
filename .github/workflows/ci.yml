@@ -84,7 +84,7 @@ jobs:
       - name: Run compose-guard on Compose template
         run: |
           docker run --rm -v "${{ github.workspace }}:/scan:ro" \
-            ghcr.io/dev-profectus/compose-guard:0.2.1 \
+            ghcr.io/dev-profectus/compose-guard:1.0.0 \
             /scan/docker-compose.example.yml --fail-on high
 
   container:
@@ -100,7 +100,7 @@ jobs:
 
       - name: Build and smoke-test non-root multi-stage image
         run: |
-          docker build -t ghcr.io/${{ github.repository }}:0.2.1 -t ghcr.io/${{ github.repository }}:latest .
+          docker build -t ghcr.io/${{ github.repository }}:1.0.0 -t ghcr.io/${{ github.repository }}:latest .
           docker run -d --name cockpit-smoke -p 127.0.0.1:8099:8000 ghcr.io/${{ github.repository }}:latest
           sleep 3
           curl -fsS http://127.0.0.1:8099/api/health
@@ -114,5 +114,5 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker push ghcr.io/${{ github.repository }}:0.2.1
+          docker push ghcr.io/${{ github.repository }}:1.0.0
           docker push ghcr.io/${{ github.repository }}:latest
