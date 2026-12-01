@@ -157,3 +157,40 @@ def test_prometheus_metrics_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "homelab_cpu_percent" in res.text
     assert "homelab_containers_running" in res.text
     assert "homelab_gpu_online" in res.text
+
+
+def test_live_mode_flags_stale_snapshot(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    snap = tmp_path / "snapshot.json"
+    snap.write_text(
+        json.dumps(
+            {
+                "generated_at": "2025-01-01T00:00:00+00:00",
+                "host": {
+                    "hostname": "homeserver-test",
+                    "os_name": "Ubuntu 26.04.1 LTS",
+                    "uptime_human": "1d",
+                    "cpu_percent": 5.0,
+                    "ram_used_gb": 4.0,
+                    "ram_total_gb": 16.0,
+                },
+                "containers": [],
+                "storage": [],
+                "backup": {"status": "healthy"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("COCKPIT_MODE", "live")
+    monkeypatch.setenv("SNAPSHOT_PATH", str(snap))
+    monkeypatch.delenv("ADGUARD_URL", raising=False)
+    monkeypatch.delenv("SIEM_URL", raising=False)
+    monkeypatch.delenv("GPU_OLLAMA_URL", raising=False)
+
+    res = client.get("/api/overview")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["snapshot_stale"] is True
+    assert body["snapshot_age_seconds"] > 120

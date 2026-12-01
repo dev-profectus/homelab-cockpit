@@ -71,6 +71,8 @@ class OverviewResponse(BaseModel):
     mode: str
     version: str
     generated_at: str
+    snapshot_age_seconds: int = 0
+    snapshot_stale: bool = False
     host: HostMetrics
     containers: list[ContainerInfo]
     storage: list[DiskHealth]
