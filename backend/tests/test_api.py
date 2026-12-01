@@ -194,3 +194,12 @@ def test_live_mode_flags_stale_snapshot(
     body = res.json()
     assert body["snapshot_stale"] is True
     assert body["snapshot_age_seconds"] > 120
+
+
+def test_overview_includes_telemetry_history(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COCKPIT_MODE", "demo")
+    res = client.get("/api/overview")
+    assert res.status_code == 200
+    body = res.json()
+    assert len(body["history"]) >= 5
+    assert "cpu_percent" in body["history"][0]

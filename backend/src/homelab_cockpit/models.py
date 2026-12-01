@@ -67,6 +67,13 @@ class GpuStatus(BaseModel):
     auto_sleep_policy: str = "S3 Sleep after 10 min idle (no active desktop session)"
 
 
+class HistoryPoint(BaseModel):
+    timestamp: str
+    cpu_percent: float
+    ram_percent: float
+    adguard_blocked_percent: float
+
+
 class OverviewResponse(BaseModel):
     mode: str
     version: str
@@ -80,6 +87,7 @@ class OverviewResponse(BaseModel):
     adguard: AdGuardStats
     soc: SocStatus
     gpu: GpuStatus
+    history: list[HistoryPoint] = Field(default_factory=list)
 
 
 class WakeResponse(BaseModel):
@@ -87,3 +95,4 @@ class WakeResponse(BaseModel):
     mode: str
     message: str
     gpu: GpuStatus
+    history: list[HistoryPoint] = Field(default_factory=list)

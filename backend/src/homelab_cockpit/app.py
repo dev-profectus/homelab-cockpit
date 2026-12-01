@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+from collections import deque
 from pathlib import Path
 from typing import Annotated
 
@@ -18,7 +19,15 @@ from homelab_cockpit.collectors import (
 )
 from homelab_cockpit.config import Settings, load_settings
 from homelab_cockpit.demo_data import DEMO_STORE
-from homelab_cockpit.models import ContainerInfo, GpuStatus, OverviewResponse, WakeResponse
+from homelab_cockpit.models import (
+    ContainerInfo,
+    GpuStatus,
+    HistoryPoint,
+    OverviewResponse,
+    WakeResponse,
+)
+
+_LIVE_HISTORY: deque[HistoryPoint] = deque(maxlen=60)
 
 app = FastAPI(
     title="Homelab Cockpit API",
@@ -91,12 +100,28 @@ def get_prometheus_metrics() -> PlainTextResponse:
     )
 
 
+def _record_live_history(ov: OverviewResponse) -> list[HistoryPoint]:
+    """Append a new sample to the in-memory ring buffer whenever generated_at advances."""
+    ram_pct = round((ov.host.ram_used_gb / ov.host.ram_total_gb) * 100.0, 1)
+    point = HistoryPoint(
+        timestamp=ov.generated_at,
+        cpu_percent=ov.host.cpu_percent,
+        ram_percent=ram_pct,
+        adguard_blocked_percent=ov.adguard.blocked_percent,
+    )
+    if not _LIVE_HISTORY or _LIVE_HISTORY[-1].timestamp != point.timestamp:
+        _LIVE_HISTORY.append(point)
+    return list(_LIVE_HISTORY)
+
+
 @app.get("/api/overview", response_model=OverviewResponse)
 def get_overview() -> OverviewResponse:
     """Return full aggregated telemetry snapshot."""
     settings = load_settings()
     if settings.mode == "live":
-        return build_live_overview(settings)
+        ov = build_live_overview(settings)
+        ov.history = _record_live_history(ov)
+        return ov
     return DEMO_STORE.get_overview()
 
 

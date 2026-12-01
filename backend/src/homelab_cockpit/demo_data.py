@@ -12,6 +12,7 @@ from homelab_cockpit.models import (
     DiskHealth,
     GpuStatus,
     HostMetrics,
+    HistoryPoint,
     OverviewResponse,
     SocStatus,
 )
@@ -180,6 +181,24 @@ class DemoStore:
                 monitored_sources=["/var/log/auth.log", "/var/log/ufw.log"],
             ),
             gpu=self.get_gpu_status(),
+            history=[
+                HistoryPoint(
+                    timestamp=now_iso,
+                    cpu_percent=c,
+                    ram_percent=r,
+                    adguard_blocked_percent=a,
+                )
+                for c, r, a in (
+                    (8.2, 32.1, 20.8),
+                    (9.5, 32.4, 21.1),
+                    (12.1, 33.0, 21.5),
+                    (10.4, 33.2, 21.8),
+                    (14.8, 33.6, 22.0),
+                    (11.9, 33.5, 22.2),
+                    (9.8, 33.4, 22.1),
+                    (11.4, 33.8, 22.5),
+                )
+            ],
         )
 
 
