@@ -60,6 +60,13 @@ export interface GpuStatus {
   auto_sleep_policy: string;
 }
 
+export interface HistoryPoint {
+  timestamp: string;
+  cpu_percent: number;
+  ram_percent: number;
+  adguard_blocked_percent: number;
+}
+
 export interface OverviewResponse {
   mode: "demo" | "live";
   version: string;
@@ -73,6 +80,7 @@ export interface OverviewResponse {
   adguard: AdGuardStats;
   soc: SocStatus;
   gpu: GpuStatus;
+  history: HistoryPoint[];
 }
 
 export interface WakeResponse {
@@ -80,4 +88,5 @@ export interface WakeResponse {
   mode: string;
   message: string;
   gpu: GpuStatus;
+  history: HistoryPoint[];
 }

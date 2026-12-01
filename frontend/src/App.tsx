@@ -19,6 +19,7 @@ import {
   Thermometer,
   Zap,
 } from "lucide-react";
+import { Sparkline } from "./components/Sparkline";
 import type { OverviewResponse, WakeResponse } from "./types";
 
 function formatTimestamp(iso: string | null): string {
@@ -298,6 +299,11 @@ export default function App() {
                 colorClass={data.host.cpu_percent > 85 ? "bg-rose-500" : "bg-sky-400"}
               />
             </div>
+            <Sparkline
+              values={data.history.map((h) => h.cpu_percent)}
+              strokeColor="#38bdf8"
+              label="CPU usage trend"
+            />
           </div>
 
           <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
@@ -319,6 +325,11 @@ export default function App() {
                 colorClass={ramPercent > 85 ? "bg-rose-500" : "bg-violet-400"}
               />
             </div>
+            <Sparkline
+              values={data.history.map((h) => h.ram_percent)}
+              strokeColor="#a78bfa"
+              label="Memory usage trend"
+            />
           </div>
 
           <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
@@ -467,6 +478,11 @@ export default function App() {
 
               <div className="mt-3">
                 <ProgressBar percent={data.adguard.blocked_percent} colorClass="bg-emerald-400" />
+                <Sparkline
+                  values={data.history.map((h) => h.adguard_blocked_percent)}
+                  strokeColor="#34d399"
+                  label="AdGuard DNS block trend"
+                />
               </div>
 
               <dl className="mt-5 grid grid-cols-3 gap-2 text-center">

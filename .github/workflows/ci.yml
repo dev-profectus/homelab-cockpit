@@ -58,11 +58,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Install dependencies and build SPA
+      - name: Install dependencies, run Vitest, and build SPA
         working-directory: frontend
         run: |
           node -v
           npm ci
+          npm test
           npm run build
 
   secret-and-compose-scan:
