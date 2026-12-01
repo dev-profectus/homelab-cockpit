@@ -265,6 +265,16 @@ export default function App() {
           </div>
         </header>
 
+        {data.snapshot_stale && (
+          <div className="mt-5 flex items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+            <ShieldAlert className="h-4 w-4 shrink-0 text-amber-400" />
+            <span>
+              Host telemetry snapshot is stale ({data.snapshot_age_seconds}s old). Verify{" "}
+              <code className="font-mono text-amber-100">cockpit-collector.timer</code> on the host.
+            </span>
+          </div>
+        )}
+
         {/* Top KPI Row */}
         <section className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">

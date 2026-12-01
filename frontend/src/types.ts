@@ -64,6 +64,8 @@ export interface OverviewResponse {
   mode: "demo" | "live";
   version: string;
   generated_at: string;
+  snapshot_age_seconds: number;
+  snapshot_stale: boolean;
   host: HostMetrics;
   containers: ContainerInfo[];
   storage: DiskHealth[];
