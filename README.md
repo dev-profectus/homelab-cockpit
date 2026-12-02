@@ -4,6 +4,7 @@
 [![Python](https://img.shields.io/badge/FastAPI-Python_3.13-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/React_19-TypeScript_%2B_Tailwind_v4-38BDF8?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
 [![GHCR](https://img.shields.io/badge/Container-GHCR_Non--Root-2496ED?style=flat-square&logo=docker&logoColor=white)](https://github.com/dev-profectus/homelab-cockpit/pkgs/container/homelab-cockpit)
+[![License: MIT](https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square)](LICENSE)
 
 A security-first **Homelab Control Panel** built with **FastAPI** and **React + TypeScript + Tailwind CSS**, designed to monitor containers, SMART disk health, encrypted Restic backups, AdGuard Home DNS filtering, Mini-SOC (`log-sentinel`) alerts, and on-demand RTX GPU Wake-on-LAN — **without mounting `/var/run/docker.sock` inside the web container**.
 
