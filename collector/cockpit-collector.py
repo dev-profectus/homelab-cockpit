@@ -129,13 +129,16 @@ def _read_containers() -> list[dict[str, Any]]:
     docker_bin = shutil.which("docker")
     if not docker_bin:
         return []
-    proc = subprocess.run(
-        [docker_bin, "ps", "-a", "--format", "{{json .}}"],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=10,
-    )
+    try:
+        proc = subprocess.run(
+            [docker_bin, "ps", "-a", "--format", "{{json .}}"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
     if proc.returncode != 0:
         return []
 
@@ -174,13 +177,16 @@ def _read_smart(device: str) -> tuple[str, int | None, str | None]:
     smartctl_bin = shutil.which("smartctl")
     if not smartctl_bin or not DEVICE_PATH_RE.match(device) or not Path(device).exists():
         return "UNKNOWN", None, None
-    proc = subprocess.run(
-        [smartctl_bin, "-i", "-H", "-A", "-j", device],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=10,
-    )
+    try:
+        proc = subprocess.run(
+            [smartctl_bin, "-i", "-H", "-A", "-j", device],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "UNKNOWN", None, None
     try:
         data = json.loads(proc.stdout)
     except json.JSONDecodeError:
@@ -230,18 +236,21 @@ def _read_backup_status() -> dict[str, Any]:
     systemctl_bin = shutil.which("systemctl")
     if not systemctl_bin:
         return {"status": "unknown", "last_snapshot_at": None}
-    proc = subprocess.run(
-        [
-            systemctl_bin,
-            "show",
-            BACKUP_UNIT,
-            "--property=Result,ExecMainExitTimestamp",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=5,
-    )
+    try:
+        proc = subprocess.run(
+            [
+                systemctl_bin,
+                "show",
+                BACKUP_UNIT,
+                "--property=Result,ExecMainExitTimestamp",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return {"status": "unknown", "last_snapshot_at": None}
     props: dict[str, str] = {}
     for line in proc.stdout.splitlines():
         if "=" in line:
