@@ -203,3 +203,15 @@ def test_overview_includes_telemetry_history(monkeypatch: pytest.MonkeyPatch) ->
     body = res.json()
     assert len(body["history"]) >= 5
     assert "cpu_percent" in body["history"][0]
+
+def test_storage_and_backup_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COCKPIT_MODE", "demo")
+    res_storage = client.get("/api/storage")
+    assert res_storage.status_code == 200
+    disks = res_storage.json()
+    assert len(disks) >= 1
+    assert "smart_status" in disks[0]
+
+    res_backup = client.get("/api/backup")
+    assert res_backup.status_code == 200
+    assert res_backup.json()["status"] == "healthy"

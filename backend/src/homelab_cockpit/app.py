@@ -20,7 +20,9 @@ from homelab_cockpit.collectors import (
 from homelab_cockpit.config import Settings, load_settings
 from homelab_cockpit.demo_data import DEMO_STORE
 from homelab_cockpit.models import (
+    BackupStatus,
     ContainerInfo,
+    DiskHealth,
     GpuStatus,
     HistoryPoint,
     OverviewResponse,
@@ -129,6 +131,18 @@ def get_overview() -> OverviewResponse:
 def get_containers() -> list[ContainerInfo]:
     """Return container status list."""
     return get_overview().containers
+
+
+@app.get("/api/storage", response_model=list[DiskHealth])
+def get_storage() -> list[DiskHealth]:
+    """Return SMART disk health and filesystem usage list."""
+    return get_overview().storage
+
+
+@app.get("/api/backup", response_model=BackupStatus)
+def get_backup_status() -> BackupStatus:
+    """Return latest Restic encrypted offsite backup status."""
+    return get_overview().backup
 
 
 @app.get("/api/gpu/status", response_model=GpuStatus)
