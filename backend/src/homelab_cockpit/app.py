@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hmac
+import threading
+import time
 from collections import deque
 from pathlib import Path
 from typing import Annotated
@@ -30,6 +32,9 @@ from homelab_cockpit.models import (
 )
 
 _LIVE_HISTORY: deque[HistoryPoint] = deque(maxlen=60)
+_HISTORY_LOCK = threading.Lock()
+_METRICS_CACHE_LOCK = threading.Lock()
+_METRICS_CACHE: tuple[float, OverviewResponse] | None = None
 
 app = FastAPI(
     title="Homelab Cockpit API",
@@ -111,9 +116,10 @@ def _record_live_history(ov: OverviewResponse) -> list[HistoryPoint]:
         ram_percent=ram_pct,
         adguard_blocked_percent=ov.adguard.blocked_percent,
     )
-    if not _LIVE_HISTORY or _LIVE_HISTORY[-1].timestamp != point.timestamp:
-        _LIVE_HISTORY.append(point)
-    return list(_LIVE_HISTORY)
+    with _HISTORY_LOCK:
+        if not _LIVE_HISTORY or _LIVE_HISTORY[-1].timestamp != point.timestamp:
+            _LIVE_HISTORY.append(point)
+        return list(_LIVE_HISTORY)
 
 
 @app.get("/api/overview", response_model=OverviewResponse)
