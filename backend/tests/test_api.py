@@ -215,3 +215,14 @@ def test_storage_and_backup_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
     res_backup = client.get("/api/backup")
     assert res_backup.status_code == 200
     assert res_backup.json()["status"] == "healthy"
+
+def test_containers_and_prometheus_content_type(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COCKPIT_MODE", "demo")
+    res_c = client.get("/api/containers")
+    assert res_c.status_code == 200
+    assert len(res_c.json()) >= 10
+
+    res_m = client.get("/api/metrics")
+    assert res_m.status_code == 200
+    assert "version=0.0.4" in res_m.headers["content-type"]
+    assert "homelab_snapshot_stale" in res_m.text
