@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -21,6 +22,7 @@ from typing import Any
 OUTPUT_PATH = Path(os.getenv("COCKPIT_SNAPSHOT_OUT", "/var/lib/homelab-cockpit/snapshot.json"))
 BACKUP_UNIT = os.getenv("COCKPIT_BACKUP_UNIT", "homelab-backup.service")
 DISKS_SPEC = os.getenv("COCKPIT_DISKS", "/dev/sdb:/:SSD OS,/dev/sda:/dados:HDD Data")
+DEVICE_PATH_RE = re.compile(r"^/dev/[A-Za-z0-9._-]+$")
 
 
 def _read_cpu_percent() -> float:
@@ -170,7 +172,7 @@ def _read_containers() -> list[dict[str, Any]]:
 def _read_smart(device: str) -> tuple[str, int | None, str | None]:
     """Query SMART health, temperature, and model via smartctl JSON output."""
     smartctl_bin = shutil.which("smartctl")
-    if not smartctl_bin or not Path(device).exists():
+    if not smartctl_bin or not DEVICE_PATH_RE.match(device) or not Path(device).exists():
         return "UNKNOWN", None, None
     proc = subprocess.run(
         [smartctl_bin, "-i", "-H", "-A", "-j", device],
