@@ -68,10 +68,26 @@ def health() -> dict[str, str]:
     return {"status": "ok", "version": __version__, "mode": settings.mode}
 
 
+def _get_overview_for_metrics() -> OverviewResponse:
+    """Cache live overview briefly (10s) so frequent Prometheus scrapes avoid extra probes."""
+    global _METRICS_CACHE
+    settings = load_settings()
+    if settings.mode != "live":
+        return get_overview()
+    now = time.monotonic()
+    with _METRICS_CACHE_LOCK:
+        if _METRICS_CACHE is not None and now - _METRICS_CACHE[0] < 10.0:
+            return _METRICS_CACHE[1]
+    ov = get_overview()
+    with _METRICS_CACHE_LOCK:
+        _METRICS_CACHE = (time.monotonic(), ov)
+    return ov
+
+
 @app.get("/api/metrics", response_class=PlainTextResponse)
 def get_prometheus_metrics() -> PlainTextResponse:
     """Expose key homelab gauges in Prometheus plaintext exposition format."""
-    ov = get_overview()
+    ov = _get_overview_for_metrics()
     running = sum(1 for c in ov.containers if c.state == "running")
     gpu_up = 1 if ov.gpu.state == "online" else 0
     lines = [
