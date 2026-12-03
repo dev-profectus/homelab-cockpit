@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- Added GET /api/storage and GET /api/backup focused telemetry endpoints.
+- Added 	hreading.Lock for live ring buffer and 10s overview cache for /api/metrics.
+- **Security:** Validated /dev/* paths before smartctl, added subprocess timeout handling, verified CI Gitleaks SHA-256, and made GHCR semver tags immutable.
+
 ## v1.0.0 (2026-12-01)
 - Added 60-sample in-memory telemetry ring buffer (`history`) with zero disk writes (`read_only: true` compatible).
 - Added pure-SVG live `<Sparkline />` trend charts on CPU, Memory, and AdGuard DNS cards.
