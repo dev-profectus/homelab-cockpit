@@ -12,6 +12,8 @@ from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlparse
 
+from pydantic import ValidationError
+
 from homelab_cockpit import __version__
 from homelab_cockpit.config import Settings
 from homelab_cockpit.models import (
@@ -26,6 +28,31 @@ from homelab_cockpit.models import (
 )
 
 MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
+
+
+def _safe_float(
+    value: Any,
+    default: float = 0.0,
+    *,
+    min_val: float | None = None,
+    max_val: float | None = None,
+) -> float:
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return default
+    if min_val is not None:
+        num = max(min_val, num)
+    if max_val is not None:
+        num = min(max_val, num)
+    return num
+
+
+def _safe_int(value: Any, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
 
 
 def _http_get_json(
@@ -75,6 +102,48 @@ def read_live_snapshot(settings: Settings) -> dict[str, Any]:
         return {}
 
 
+def parse_containers(snap: dict[str, Any]) -> list[ContainerInfo]:
+    """Safely validate container items, skipping malformed entries."""
+    raw = snap.get("containers")
+    if not isinstance(raw, list):
+        return []
+    out: list[ContainerInfo] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        try:
+            out.append(ContainerInfo(**item))
+        except (ValidationError, TypeError, ValueError):
+            continue
+    return out
+
+
+def parse_storage(snap: dict[str, Any]) -> list[DiskHealth]:
+    """Safely validate disk health items, skipping malformed entries."""
+    raw = snap.get("storage")
+    if not isinstance(raw, list):
+        return []
+    out: list[DiskHealth] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        try:
+            out.append(DiskHealth(**item))
+        except (ValidationError, TypeError, ValueError):
+            continue
+    return out
+
+
+def parse_backup(snap: dict[str, Any]) -> BackupStatus:
+    """Safely extract backup status from snapshot."""
+    backup_raw = snap.get("backup") if isinstance(snap.get("backup"), dict) else {}
+    last_snap = backup_raw.get("last_snapshot_at")
+    return BackupStatus(
+        last_snapshot_at=str(last_snap) if last_snap is not None else None,
+        status=str(backup_raw.get("status", "unknown")),
+    )
+
+
 def read_adguard_stats(settings: Settings) -> AdGuardStats:
     """Query AdGuard Home /control/stats endpoint if configured."""
     if not settings.adguard_url:
@@ -89,10 +158,10 @@ def read_adguard_stats(settings: Settings) -> AdGuardStats:
     if not data:
         return AdGuardStats(reachable=False)
 
-    total = int(data.get("num_dns_queries", 0))
-    blocked = int(data.get("num_blocked_filtering", 0))
+    total = max(0, _safe_int(data.get("num_dns_queries"), 0))
+    blocked = max(0, _safe_int(data.get("num_blocked_filtering"), 0))
     pct = round((blocked / total) * 100.0, 1) if total > 0 else 0.0
-    avg_sec = float(data.get("avg_processing_time", 0.0))
+    avg_sec = _safe_float(data.get("avg_processing_time"), 0.0, min_val=0.0)
     return AdGuardStats(
         reachable=True,
         total_queries=total,
@@ -120,8 +189,13 @@ def read_soc_status(settings: Settings) -> SocStatus:
                 cooldowns = state.get("cooldowns")
                 if isinstance(cooldowns, dict):
                     now = time.time()
-                    active_alerts = sum(1 for ts in cooldowns.values() if now - float(ts) < 3600.0)
-        except (OSError, ValueError, json.JSONDecodeError):
+                    for ts in cooldowns.values():
+                        try:
+                            if now - float(ts) < 3600.0:
+                                active_alerts += 1
+                        except (TypeError, ValueError):
+                            continue
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
             pass
 
     return SocStatus(
@@ -175,29 +249,27 @@ def send_wol_magic_packet(mac_address: str, broadcast_ip: str, port: int = 9) ->
 
 
 def build_live_overview(settings: Settings) -> OverviewResponse:
-    """Aggregate all live telemetry sources into one response."""
+    """Aggregate all live telemetry sources into one resilient response."""
     snap = read_live_snapshot(settings)
     host_raw = snap.get("host", {}) if isinstance(snap.get("host"), dict) else {}
+
+    raw_temp = host_raw.get("cpu_temp_c")
+    cpu_temp = _safe_float(raw_temp, 0.0) if raw_temp is not None else None
+    raw_bat = host_raw.get("battery_percent")
+    bat_pct = _safe_int(raw_bat, 0) if raw_bat is not None else None
+    raw_lim = host_raw.get("battery_limit_percent")
+    bat_lim = _safe_int(raw_lim, 0) if raw_lim is not None else None
+
     host = HostMetrics(
         hostname=str(host_raw.get("hostname", "homeserver")),
         os_name=str(host_raw.get("os_name", "Linux")),
         uptime_human=str(host_raw.get("uptime_human", "unknown")),
-        cpu_percent=float(host_raw.get("cpu_percent", 0.0)),
-        ram_used_gb=float(host_raw.get("ram_used_gb", 0.0)),
-        ram_total_gb=max(float(host_raw.get("ram_total_gb", 1.0)), 0.1),
-        cpu_temp_c=host_raw.get("cpu_temp_c"),
-        battery_percent=host_raw.get("battery_percent"),
-        battery_limit_percent=host_raw.get("battery_limit_percent"),
-    )
-
-    containers = [
-        ContainerInfo(**item) for item in snap.get("containers", []) if isinstance(item, dict)
-    ]
-    storage = [DiskHealth(**item) for item in snap.get("storage", []) if isinstance(item, dict)]
-    backup_raw = snap.get("backup", {}) if isinstance(snap.get("backup"), dict) else {}
-    backup = BackupStatus(
-        last_snapshot_at=backup_raw.get("last_snapshot_at"),
-        status=str(backup_raw.get("status", "unknown")),
+        cpu_percent=_safe_float(host_raw.get("cpu_percent"), 0.0, min_val=0.0, max_val=100.0),
+        ram_used_gb=_safe_float(host_raw.get("ram_used_gb"), 0.0, min_val=0.0),
+        ram_total_gb=_safe_float(host_raw.get("ram_total_gb"), 1.0, min_val=0.1),
+        cpu_temp_c=cpu_temp,
+        battery_percent=bat_pct,
+        battery_limit_percent=bat_lim,
     )
 
     raw_generated = str(snap.get("generated_at") or "")
@@ -220,9 +292,9 @@ def build_live_overview(settings: Settings) -> OverviewResponse:
         snapshot_age_seconds=age_seconds,
         snapshot_stale=is_stale,
         host=host,
-        containers=containers,
-        storage=storage,
-        backup=backup,
+        containers=parse_containers(snap),
+        storage=parse_storage(snap),
+        backup=parse_backup(snap),
         adguard=read_adguard_stats(settings),
         soc=read_soc_status(settings),
         gpu=read_gpu_status(settings),

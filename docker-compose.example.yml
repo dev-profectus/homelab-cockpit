@@ -1,8 +1,9 @@
 services:
   homelab-cockpit:
-    image: ghcr.io/dev-profectus/homelab-cockpit:1.0.0
+    image: ghcr.io/dev-profectus/homelab-cockpit:1.1.0
     container_name: homelab-cockpit
     restart: unless-stopped
+    # Note: for LAN Layer-2 GPU Wake-on-LAN broadcasts, use network_mode: host with --host 127.0.0.1
     network_mode: bridge
     ports:
       - "127.0.0.1:8097:8000"

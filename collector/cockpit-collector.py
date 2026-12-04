@@ -14,6 +14,7 @@ import re
 import shutil
 import socket
 import subprocess
+import tempfile
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,6 +24,7 @@ OUTPUT_PATH = Path(os.getenv("COCKPIT_SNAPSHOT_OUT", "/var/lib/homelab-cockpit/s
 BACKUP_UNIT = os.getenv("COCKPIT_BACKUP_UNIT", "homelab-backup.service")
 DISKS_SPEC = os.getenv("COCKPIT_DISKS", "/dev/sdb:/:SSD OS,/dev/sda:/dados:HDD Data")
 DEVICE_PATH_RE = re.compile(r"^/dev/[A-Za-z0-9._-]+$")
+UNIT_NAME_RE = re.compile(r"^[A-Za-z0-9@._:-]+$")
 
 
 def _read_cpu_percent() -> float:
@@ -234,7 +236,7 @@ def _read_storage() -> list[dict[str, Any]]:
 def _read_backup_status() -> dict[str, Any]:
     """Read last systemd backup service exit result and timestamp."""
     systemctl_bin = shutil.which("systemctl")
-    if not systemctl_bin:
+    if not systemctl_bin or not UNIT_NAME_RE.match(BACKUP_UNIT):
         return {"status": "unknown", "last_snapshot_at": None}
     try:
         proc = subprocess.run(
@@ -259,7 +261,12 @@ def _read_backup_status() -> dict[str, Any]:
 
     result = props.get("Result", "")
     ts = props.get("ExecMainExitTimestamp", "")
-    status = "healthy" if result == "success" and ts else ("degraded" if result else "unknown")
+    if result == "success" and ts:
+        status = "healthy"
+    elif result and result != "success":
+        status = "degraded"
+    else:
+        status = "unknown"
     return {"status": status, "last_snapshot_at": ts or None}
 
 
@@ -286,10 +293,18 @@ def main() -> int:
     }
 
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = OUTPUT_PATH.with_suffix(".json.tmp")
-    tmp_path.write_text(json.dumps(snapshot, indent=2), encoding="utf-8")
-    os.chmod(tmp_path, 0o644)
-    os.replace(tmp_path, OUTPUT_PATH)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(OUTPUT_PATH.parent), prefix=".snapshot-", suffix=".tmp"
+    )
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(snapshot, fh, indent=2)
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, OUTPUT_PATH)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
     return 0
 
 

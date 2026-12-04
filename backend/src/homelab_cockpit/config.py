@@ -26,10 +26,10 @@ class Settings:
 
 
 def load_settings() -> Settings:
-    """Read current environment settings."""
+    """Read current environment settings (fail-closed on invalid COCKPIT_MODE)."""
     mode = os.getenv("COCKPIT_MODE", "demo").strip().lower()
     if mode not in ("demo", "live"):
-        mode = "demo"
+        raise ValueError(f"Invalid COCKPIT_MODE '{mode}': expected 'demo' or 'live'.")
 
     return Settings(
         mode=mode,

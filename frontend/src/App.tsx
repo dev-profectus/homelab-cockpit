@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   BatteryCharging,
@@ -69,9 +69,14 @@ export default function App() {
     text: string;
   } | null>(null);
 
+  const abortRef = useRef<AbortController | null>(null);
+
   const fetchOverview = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      const res = await fetch("/api/overview");
+      const res = await fetch("/api/overview", { signal: controller.signal });
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
@@ -79,6 +84,7 @@ export default function App() {
       setData(payload);
       setError(null);
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
       setError(err instanceof Error ? err.message : "Failed to fetch telemetry");
     } finally {
       setLoading(false);
@@ -128,7 +134,9 @@ export default function App() {
         headers["X-Action-Token"] = actionToken.trim();
       }
       const res = await fetch("/api/gpu/wake", { method: "POST", headers });
-      const body = (await res.json()) as Partial<WakeResponse> & { detail?: string };
+      const body = (await res.json().catch(() => ({}))) as Partial<WakeResponse> & {
+        detail?: string;
+      };
       if (!res.ok) {
         setWakeBanner({
           ok: false,
@@ -434,7 +442,7 @@ export default function App() {
                 className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Power className="h-4 w-4" />
-                {waking ? "Broadcasting Magic Packet..." : "Wake RTX 3080 (WoL)"}
+                {waking ? "Broadcasting Magic Packet..." : `Wake ${data.gpu.name} (WoL)`}
               </button>
 
               {wakeBanner && (

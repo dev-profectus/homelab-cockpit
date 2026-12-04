@@ -226,3 +226,58 @@ def test_containers_and_prometheus_content_type(monkeypatch: pytest.MonkeyPatch)
     assert res_m.status_code == 200
     assert "version=0.0.4" in res_m.headers["content-type"]
     assert "homelab_snapshot_stale" in res_m.text
+
+
+def test_malformed_snapshot_does_not_500(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    snap = tmp_path / "bad.json"
+    snap.write_text(
+        json.dumps(
+            {
+                "generated_at": "2026-12-04T12:00:00+00:00",
+                "host": {"cpu_percent": 145.0, "ram_used_gb": "bad", "ram_total_gb": -5},
+                "containers": [
+                    {"broken": True},
+                    {"name": "ok", "image": "x", "state": "running", "status": "Up"},
+                ],
+                "storage": [{"missing_fields": 1}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("COCKPIT_MODE", "live")
+    monkeypatch.setenv("SNAPSHOT_PATH", str(snap))
+    monkeypatch.delenv("ADGUARD_URL", raising=False)
+    monkeypatch.delenv("SIEM_URL", raising=False)
+    monkeypatch.delenv("GPU_OLLAMA_URL", raising=False)
+
+    res = client.get("/api/overview")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["host"]["cpu_percent"] == 100.0
+    assert len(body["containers"]) == 1
+    assert body["storage"] == []
+
+
+def test_invalid_cockpit_mode_fails_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    from homelab_cockpit.config import load_settings
+
+    monkeypatch.setenv("COCKPIT_MODE", "production")
+    with pytest.raises(ValueError, match="Invalid COCKPIT_MODE"):
+        load_settings()
+
+
+def test_live_wake_brute_force_returns_429(monkeypatch: pytest.MonkeyPatch) -> None:
+    from homelab_cockpit import app as app_mod
+
+    app_mod._AUTH_FAILURES.clear()
+    monkeypatch.setenv("COCKPIT_MODE", "live")
+    monkeypatch.setenv("COCKPIT_ACTION_TOKEN", "correct-token")
+
+    for _ in range(5):
+        assert client.post("/api/gpu/wake", headers={"X-Action-Token": "wrong"}).status_code == 401
+    res = client.post("/api/gpu/wake", headers={"X-Action-Token": "correct-token"})
+    assert res.status_code == 429
+    app_mod._AUTH_FAILURES.clear()

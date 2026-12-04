@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import logging
 import threading
 import time
 from collections import deque
@@ -16,7 +17,11 @@ from fastapi.staticfiles import StaticFiles
 from homelab_cockpit import __version__
 from homelab_cockpit.collectors import (
     build_live_overview,
+    parse_backup,
+    parse_containers,
+    parse_storage,
     read_gpu_status,
+    read_live_snapshot,
     send_wol_magic_packet,
 )
 from homelab_cockpit.config import Settings, load_settings
@@ -31,10 +36,18 @@ from homelab_cockpit.models import (
     WakeResponse,
 )
 
+logger = logging.getLogger(__name__)
+
 _LIVE_HISTORY: deque[HistoryPoint] = deque(maxlen=60)
 _HISTORY_LOCK = threading.Lock()
 _METRICS_CACHE_LOCK = threading.Lock()
 _METRICS_CACHE: tuple[float, OverviewResponse] | None = None
+
+_WAKE_LOCK = threading.Lock()
+_AUTH_FAILURES: deque[float] = deque()
+_LAST_WOL_AT: float = 0.0
+_MAX_AUTH_FAILURES_PER_MIN = 5
+_WOL_COOLDOWN_SECONDS = 10.0
 
 app = FastAPI(
     title="Homelab Cockpit API",
@@ -44,7 +57,17 @@ app = FastAPI(
 
 
 def _verify_action_token(settings: Settings, provided: str | None) -> None:
-    """Enforce X-Action-Token (fail-closed in live mode)."""
+    """Enforce X-Action-Token (fail-closed in live mode) with brute-force throttling."""
+    now = time.monotonic()
+    with _WAKE_LOCK:
+        while _AUTH_FAILURES and now - _AUTH_FAILURES[0] > 60.0:
+            _AUTH_FAILURES.popleft()
+        if len(_AUTH_FAILURES) >= _MAX_AUTH_FAILURES_PER_MIN:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many failed token attempts. Wait 60 seconds.",
+            )
+
     if settings.mode == "live":
         if not settings.action_token:
             raise HTTPException(
@@ -52,12 +75,16 @@ def _verify_action_token(settings: Settings, provided: str | None) -> None:
                 detail="COCKPIT_ACTION_TOKEN is not configured on the server.",
             )
         if not provided or not hmac.compare_digest(provided, settings.action_token):
+            with _WAKE_LOCK:
+                _AUTH_FAILURES.append(time.monotonic())
             raise HTTPException(status_code=401, detail="Invalid or missing X-Action-Token.")
         return
 
     if settings.action_token and (
         not provided or not hmac.compare_digest(provided, settings.action_token)
     ):
+        with _WAKE_LOCK:
+            _AUTH_FAILURES.append(time.monotonic())
         raise HTTPException(status_code=401, detail="Invalid or missing X-Action-Token.")
 
 
@@ -109,7 +136,7 @@ def get_prometheus_metrics() -> PlainTextResponse:
         "# HELP homelab_soc_active_alerts Active HIGH/CRITICAL Mini-SOC alerts in cooldown.",
         "# TYPE homelab_soc_active_alerts gauge",
         f"homelab_soc_active_alerts {ov.soc.active_cooldown_alerts}",
-        "# HELP homelab_gpu_online Whether the RTX GPU worker is online (1) or asleep (0).",
+        "# HELP homelab_gpu_online Whether the GPU worker is online (1) or asleep (0).",
         "# TYPE homelab_gpu_online gauge",
         f"homelab_gpu_online {gpu_up}",
         "# HELP homelab_snapshot_stale Host collector snapshot older than 120s (1=stale).",
@@ -151,25 +178,34 @@ def get_overview() -> OverviewResponse:
 
 @app.get("/api/containers", response_model=list[ContainerInfo])
 def get_containers() -> list[ContainerInfo]:
-    """Return container status list."""
-    return get_overview().containers
+    """Return container status list without probing external HTTP dependencies."""
+    settings = load_settings()
+    if settings.mode == "live":
+        return parse_containers(read_live_snapshot(settings))
+    return DEMO_STORE.get_overview().containers
 
 
 @app.get("/api/storage", response_model=list[DiskHealth])
 def get_storage() -> list[DiskHealth]:
-    """Return SMART disk health and filesystem usage list."""
-    return get_overview().storage
+    """Return SMART disk health and filesystem usage list without external probes."""
+    settings = load_settings()
+    if settings.mode == "live":
+        return parse_storage(read_live_snapshot(settings))
+    return DEMO_STORE.get_overview().storage
 
 
 @app.get("/api/backup", response_model=BackupStatus)
 def get_backup_status() -> BackupStatus:
-    """Return latest Restic encrypted offsite backup status."""
-    return get_overview().backup
+    """Return latest Restic encrypted offsite backup status without external probes."""
+    settings = load_settings()
+    if settings.mode == "live":
+        return parse_backup(read_live_snapshot(settings))
+    return DEMO_STORE.get_overview().backup
 
 
 @app.get("/api/gpu/status", response_model=GpuStatus)
 def get_gpu_status() -> GpuStatus:
-    """Return live or simulated RTX GPU worker status."""
+    """Return live or simulated GPU worker status."""
     settings = load_settings()
     if settings.mode == "live":
         return read_gpu_status(settings)
@@ -181,6 +217,7 @@ def wake_gpu(
     x_action_token: Annotated[str | None, Header()] = None,
 ) -> WakeResponse:
     """Trigger Wake-on-LAN Magic Packet to wake the GPU workstation."""
+    global _LAST_WOL_AT
     settings = load_settings()
     _verify_action_token(settings, x_action_token)
 
@@ -189,17 +226,27 @@ def wake_gpu(
         return WakeResponse(
             accepted=True,
             mode="demo",
-            message="Simulated Wake-on-LAN packet sent; RTX GPU worker is now online.",
+            message="Simulated Wake-on-LAN packet sent; GPU worker is now online.",
             gpu=gpu,
         )
 
     if not settings.gpu_wol_mac:
         raise HTTPException(status_code=503, detail="GPU_WOL_MAC is not configured.")
 
+    now = time.monotonic()
+    with _WAKE_LOCK:
+        if _LAST_WOL_AT and (now - _LAST_WOL_AT) < _WOL_COOLDOWN_SECONDS:
+            raise HTTPException(
+                status_code=429,
+                detail="Wake-on-LAN cooldown active. Wait a few seconds before retrying.",
+            )
+        _LAST_WOL_AT = now
+
     try:
         send_wol_magic_packet(settings.gpu_wol_mac, settings.gpu_wol_broadcast)
-    except (ValueError, OSError) as exc:
-        raise HTTPException(status_code=500, detail=f"Failed to send WoL packet: {exc}") from exc
+    except (ValueError, OSError):
+        logger.exception("Failed to send Wake-on-LAN magic packet")
+        raise HTTPException(status_code=500, detail="Failed to send Wake-on-LAN packet.") from None
 
     return WakeResponse(
         accepted=True,
