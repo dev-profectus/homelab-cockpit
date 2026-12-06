@@ -98,7 +98,7 @@ def read_live_snapshot(settings: Settings) -> dict[str, Any]:
     try:
         data = json.loads(settings.snapshot_path.read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return {}
 
 
