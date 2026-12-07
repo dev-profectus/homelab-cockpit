@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [1.1.1] - 2026-12-07
 - **Fixed:** a snapshot file containing invalid UTF-8 (e.g. a corrupted or partially written disk block) is now treated as empty instead of raising `UnicodeDecodeError`, so the live API keeps answering instead of returning HTTP 500.
 - **Tests:** added 38 edge-case tests for partial/corrupt snapshots, non-list sections, value clamping, unsafe telemetry URLs and the Wake-on-LAN packet layout.
 
