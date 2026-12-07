@@ -25,7 +25,7 @@ flowchart LR
     Caddy["Caddy Internal HTTPS<br/>(remote_ip allowlist)"] --> App
 ```
 
-- **Zero Docker Socket Exposure:** Avoids CIS/CWE `CG003` completely — the web container only reads an atomic `:ro` JSON snapshot produced by [`collector/cockpit-collector.py`](collector/cockpit-collector.py).
+- **Zero Docker Socket Exposure:** Avoids CIS/CWE `CG005` completely — the web container only reads an atomic `:ro` JSON snapshot produced by [`collector/cockpit-collector.py`](collector/cockpit-collector.py).
 - **100/100 Hardened Compose:** [`docker-compose.example.yml`](docker-compose.example.yml) passes [`compose-guard`](https://github.com/dev-profectus/compose-guard) (`read_only: true`, `cap_drop: ALL`, `no-new-privileges`, loopback binding, memory cap, healthcheck).
 - **Fail-Closed Mutating Actions:** In `live` mode, `POST /api/gpu/wake` refuses execution (`503`) unless `COCKPIT_ACTION_TOKEN` is set and matched via constant-time `hmac.compare_digest`.
 
@@ -36,7 +36,7 @@ flowchart LR
 Try the full dashboard locally with simulated telemetry and interactive GPU Wake-on-LAN:
 
 ```bash
-docker run --rm -p 8097:8000 ghcr.io/dev-profectus/homelab-cockpit:1.0.0
+docker run --rm -p 8097:8000 ghcr.io/dev-profectus/homelab-cockpit:1.1.1
 ```
 
 Open `http://127.0.0.1:8097` in your browser.
