@@ -36,10 +36,23 @@ flowchart LR
 Try the full dashboard locally with simulated telemetry and interactive GPU Wake-on-LAN:
 
 ```bash
-docker run --rm -p 8097:8000 ghcr.io/dev-profectus/homelab-cockpit:1.1.1
+docker run --rm -p 8097:8000 ghcr.io/dev-profectus/homelab-cockpit:1.2.0
 ```
 
 Open `http://127.0.0.1:8097` in your browser.
+
+### Container Search & Keyboard Shortcuts
+
+- **Search** the Docker container list instantly by name or image (case-insensitive).
+- **Status pills** — `All`, `Running` and `Unhealthy / Stopped` (not running, or healthcheck `unhealthy`) — show live counts for the current search.
+
+| Key | Action |
+| :--- | :--- |
+| `R` | Refresh telemetry now |
+| `/` | Focus the container search |
+| `E` | Export the current snapshot as JSON |
+
+Shortcuts are ignored while typing in a text field and when combined with `Ctrl`/`Cmd`/`Alt`.
 
 ---
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,15 @@ def test_health_demo_default(monkeypatch: pytest.MonkeyPatch) -> None:
     body = res.json()
     assert body["status"] == "ok"
     assert body["mode"] == "demo"
+
+
+def test_health_version_matches_backend_and_frontend_packages() -> None:
+    repo = Path(__file__).resolve().parents[2]
+    backend = tomllib.loads((repo / "backend" / "pyproject.toml").read_text(encoding="utf-8"))
+    frontend = json.loads((repo / "frontend" / "package.json").read_text(encoding="utf-8"))
+
+    assert client.get("/api/health").json()["version"] == "1.2.0"
+    assert backend["project"]["version"] == frontend["version"] == "1.2.0"
 
 
 def test_overview_demo_mode(monkeypatch: pytest.MonkeyPatch) -> None:

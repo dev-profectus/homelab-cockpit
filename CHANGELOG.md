@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0] - 2026-12-12
+### Added
+- **Container search & status pills:** instant, case-insensitive search by container name or image, plus `All` / `Running` / `Unhealthy / Stopped` pills with live counts for the current search, an empty-state row and a red badge for `unhealthy` healthchecks. Filtering lives in a pure `containerFilter.ts` module.
+- **Keyboard shortcuts:** `R` refreshes telemetry, `/` focuses (and selects) the container search, `E` exports the JSON snapshot. Ignored inside inputs, textareas, selects and contenteditable elements and when combined with `Ctrl`/`Cmd`/`Alt`; discreet `<kbd>` hints and `aria-keyshortcuts` on the controls (hidden on small screens).
+- **Tests:** 49 new Vitest cases for container filtering, the shortcut hook and dashboard integration (51 frontend tests in total).
+### Changed
+- Version bumped to 1.2.0 (`backend/pyproject.toml`, `__version__` / `GET /api/health`, `frontend/package.json`, README and `docker-compose.example.yml` image `ghcr.io/dev-profectus/homelab-cockpit:1.2.0`).
+
 ## [1.1.1] - 2026-12-07
 - **Fixed:** a snapshot file containing invalid UTF-8 (e.g. a corrupted or partially written disk block) is now treated as empty instead of raising `UnicodeDecodeError`, so the live API keeps answering instead of returning HTTP 500.
 - **Tests:** added 38 edge-case tests for partial/corrupt snapshots, non-list sections, value clamping, unsafe telemetry URLs and the Wake-on-LAN packet layout.
