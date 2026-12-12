@@ -26,6 +26,7 @@ import {
   filterContainers,
   type ContainerFilter,
 } from "./containerFilter";
+import { SHORTCUT_KEYS, useKeyboardShortcuts } from "./useKeyboardShortcuts";
 import type { OverviewResponse, WakeResponse } from "./types";
 
 function formatTimestamp(iso: string | null): string {
@@ -39,6 +40,14 @@ function formatTimestamp(iso: string | null): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function Kbd({ children }: { children: string }) {
+  return (
+    <kbd className="hidden rounded border border-slate-700 bg-slate-950 px-1 font-mono text-[10px] leading-4 text-slate-500 sm:inline-block">
+      {children}
+    </kbd>
+  );
 }
 
 function ProgressBar({
@@ -76,6 +85,7 @@ export default function App() {
   } | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
 
   const fetchOverview = useCallback(async () => {
     abortRef.current?.abort();
@@ -175,6 +185,15 @@ export default function App() {
     [data, query]
   );
 
+  useKeyboardShortcuts({
+    refresh: () => void fetchOverview(),
+    search: () => {
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    },
+    export: handleExportJson,
+  });
+
   const runningCount = useMemo(
     () => (data ? data.containers.filter((c) => c.state === "running").length : 0),
     [data]
@@ -261,17 +280,23 @@ export default function App() {
             </button>
             <button
               onClick={() => void fetchOverview()}
+              title={`Refresh telemetry (${SHORTCUT_KEYS.refresh})`}
+              aria-keyshortcuts={SHORTCUT_KEYS.refresh}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-600 hover:bg-slate-800"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Refresh
+              <Kbd>{SHORTCUT_KEYS.refresh}</Kbd>
             </button>
             <button
               onClick={handleExportJson}
+              title={`Export JSON snapshot (${SHORTCUT_KEYS.export})`}
+              aria-keyshortcuts={SHORTCUT_KEYS.export}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-600 hover:bg-slate-800"
             >
               <Download className="h-3.5 w-3.5" />
               Export JSON
+              <Kbd>{SHORTCUT_KEYS.export}</Kbd>
             </button>
           </div>
         </header>
@@ -652,13 +677,19 @@ export default function App() {
               <div className="relative w-full sm:w-56">
                 <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" />
                 <input
+                  ref={searchRef}
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Filter container or image..."
                   aria-label="Search containers by name or image"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-slate-200 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                  aria-keyshortcuts={SHORTCUT_KEYS.search}
+                  title={`Search containers (${SHORTCUT_KEYS.search})`}
+                  className="peer w-full rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-7 text-xs text-slate-200 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
                 />
+                <span className="pointer-events-none absolute right-2 top-1.5 peer-focus:hidden">
+                  <Kbd>{SHORTCUT_KEYS.search}</Kbd>
+                </span>
               </div>
               <div role="group" aria-label="Filter containers by status" className="flex flex-wrap gap-1.5">
                 {CONTAINER_FILTERS.map(({ key, label }) => (
