@@ -20,6 +20,12 @@ import {
   Zap,
 } from "lucide-react";
 import { Sparkline } from "./components/Sparkline";
+import {
+  CONTAINER_FILTERS,
+  countByFilter,
+  filterContainers,
+  type ContainerFilter,
+} from "./containerFilter";
 import type { OverviewResponse, WakeResponse } from "./types";
 
 function formatTimestamp(iso: string | null): string {
@@ -59,7 +65,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "running" | "healthy" | "other">("all");
+  const [filter, setFilter] = useState<ContainerFilter>("all");
   const [actionToken, setActionToken] = useState<string>(
     () => sessionStorage.getItem("cockpit_action_token") ?? ""
   );
@@ -159,19 +165,15 @@ export default function App() {
     }
   };
 
-  const filteredContainers = useMemo(() => {
-    if (!data) return [];
-    const q = query.trim().toLowerCase();
-    return data.containers.filter((c) => {
-      const matchesQuery =
-        !q || c.name.toLowerCase().includes(q) || c.image.toLowerCase().includes(q);
-      if (!matchesQuery) return false;
-      if (filter === "running") return c.state === "running";
-      if (filter === "healthy") return c.health === "healthy";
-      if (filter === "other") return c.state !== "running";
-      return true;
-    });
-  }, [data, query, filter]);
+  const filteredContainers = useMemo(
+    () => (data ? filterContainers(data.containers, query, filter) : []),
+    [data, query, filter]
+  );
+
+  const filterCounts = useMemo(
+    () => countByFilter(data?.containers ?? [], query),
+    [data, query]
+  );
 
   const runningCount = useMemo(
     () => (data ? data.containers.filter((c) => c.state === "running").length : 0),
@@ -647,29 +649,45 @@ export default function App() {
               {filteredContainers.length})
             </h2>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
+              <div className="relative w-full sm:w-56">
                 <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" />
                 <input
-                  type="text"
+                  type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Filter container or image..."
-                  className="rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-slate-200 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                  aria-label="Search containers by name or image"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 py-1.5 pl-8 pr-3 text-xs text-slate-200 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
                 />
               </div>
-              {(["all", "running", "healthy", "other"] as const).map((key) => (
-                <button
-                  key={key}
-                  onClick={() => setFilter(key)}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-medium capitalize transition ${
-                    filter === key
-                      ? "bg-emerald-600 text-white"
-                      : "border border-slate-700 bg-slate-950 text-slate-400 hover:text-slate-200"
-                  }`}
-                >
-                  {key}
-                </button>
-              ))}
+              <div role="group" aria-label="Filter containers by status" className="flex flex-wrap gap-1.5">
+                {CONTAINER_FILTERS.map(({ key, label }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setFilter(key)}
+                    aria-pressed={filter === key}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
+                      filter === key
+                        ? "bg-emerald-600 text-white"
+                        : "border border-slate-700 bg-slate-950 text-slate-400 hover:text-slate-200"
+                    }`}
+                  >
+                    {label}
+                    <span
+                      className={`rounded-full px-1.5 font-mono text-[10px] ${
+                        filter === key
+                          ? "bg-emerald-700/70 text-emerald-50"
+                          : key === "issues" && filterCounts.issues > 0
+                            ? "bg-rose-500/15 text-rose-300"
+                            : "bg-slate-800 text-slate-400"
+                      }`}
+                    >
+                      {filterCounts[key]}
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -706,7 +724,9 @@ export default function App() {
                         className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                           c.health === "healthy"
                             ? "bg-teal-500/15 text-teal-300"
-                            : "bg-slate-800 text-slate-400"
+                            : c.health === "unhealthy"
+                              ? "bg-rose-500/15 text-rose-300"
+                              : "bg-slate-800 text-slate-400"
                         }`}
                       >
                         {c.health}
@@ -714,6 +734,13 @@ export default function App() {
                     </td>
                   </tr>
                 ))}
+                {filteredContainers.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-6 text-center text-slate-500">
+                      No containers match the current search and filter.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
