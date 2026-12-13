@@ -3,6 +3,7 @@ import {
   Activity,
   BatteryCharging,
   Box,
+  ClipboardCopy,
   Cpu,
   Database,
   Download,
@@ -19,6 +20,7 @@ import {
   Thermometer,
   Zap,
 } from "lucide-react";
+import { copyText } from "./clipboard";
 import { AlertsBanner } from "./components/AlertsBanner";
 import { Sparkline } from "./components/Sparkline";
 import {
@@ -28,6 +30,8 @@ import {
   type ContainerFilter,
 } from "./containerFilter";
 import { CONTAINER_SORTS, sortContainers, type ContainerSort } from "./containerSort";
+import { useDensity } from "./density";
+import { formatHealthMarkdown } from "./healthMarkdown";
 import { REFRESH_OPTIONS, useRefreshInterval } from "./refreshInterval";
 import { SHORTCUT_KEYS, useKeyboardShortcuts } from "./useKeyboardShortcuts";
 import type { OverviewResponse, WakeResponse } from "./types";
@@ -76,6 +80,8 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const refresh = useRefreshInterval();
+  const { density, toggle: toggleDensity } = useDensity();
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ContainerFilter>("all");
   const [sort, setSort] = useState<ContainerSort>("name");
@@ -138,6 +144,17 @@ export default function App() {
     link.download = `homelab-cockpit-${data.mode}-snapshot.json`;
     link.click();
     URL.revokeObjectURL(url);
+  };
+
+  useEffect(() => {
+    if (copyState === "idle") return;
+    const id = window.setTimeout(() => setCopyState("idle"), 2500);
+    return () => window.clearTimeout(id);
+  }, [copyState]);
+
+  const handleCopyMarkdown = async () => {
+    if (!data) return;
+    setCopyState((await copyText(formatHealthMarkdown(data))) ? "copied" : "failed");
   };
 
   const handleTokenChange = (val: string) => {
@@ -246,7 +263,7 @@ export default function App() {
   const gpuOnline = data.gpu.state === "online";
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div data-density={density} className="min-h-screen bg-slate-950 text-slate-100">
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         {/* Header */}
         <header className="flex flex-col gap-4 border-b border-slate-800/80 pb-5 sm:flex-row sm:items-center sm:justify-between">
@@ -320,6 +337,22 @@ export default function App() {
               <Download className="h-3.5 w-3.5" />
               Export JSON
               <Kbd>{SHORTCUT_KEYS.export}</Kbd>
+            </button>
+            <button
+              onClick={() => void handleCopyMarkdown()}
+              title="Copy a sanitized health summary in Markdown"
+              aria-live="polite"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-600 hover:bg-slate-800"
+            >
+              <ClipboardCopy className="h-3.5 w-3.5" />
+              {copyState === "copied" ? "Copied" : copyState === "failed" ? "Copy failed" : "Copy MD"}
+            </button>
+            <button
+              onClick={toggleDensity}
+              aria-pressed={density === "compact"}
+              className="inline-flex items-center rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-600 hover:bg-slate-800 aria-pressed:border-emerald-500/40 aria-pressed:bg-emerald-500/10 aria-pressed:text-emerald-300"
+            >
+              Compact
             </button>
           </div>
         </header>
