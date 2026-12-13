@@ -19,6 +19,7 @@ import {
   Thermometer,
   Zap,
 } from "lucide-react";
+import { AlertsBanner } from "./components/AlertsBanner";
 import { Sparkline } from "./components/Sparkline";
 import {
   CONTAINER_FILTERS,
@@ -300,6 +301,8 @@ export default function App() {
             </button>
           </div>
         </header>
+
+        <AlertsBanner data={data} />
 
         {data.snapshot_stale && (
           <div className="mt-5 flex items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">

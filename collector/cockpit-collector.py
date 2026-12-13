@@ -233,6 +233,17 @@ def _read_storage() -> list[dict[str, Any]]:
     return disks
 
 
+def _iso_timestamp(systemd_value: str) -> str | None:
+    """Convert systemd's "Sun 2026-12-13 03:00:12 UTC" to ISO-8601 for the dashboard."""
+    if not systemd_value:
+        return None
+    try:
+        parsed = datetime.strptime(systemd_value.partition(" ")[2], "%Y-%m-%d %H:%M:%S UTC")
+    except ValueError:
+        return systemd_value
+    return parsed.replace(tzinfo=UTC).isoformat()
+
+
 def _read_backup_status() -> dict[str, Any]:
     """Read last systemd backup service exit result and timestamp."""
     systemctl_bin = shutil.which("systemctl")
@@ -250,6 +261,8 @@ def _read_backup_status() -> dict[str, Any]:
             text=True,
             check=False,
             timeout=5,
+            # systemctl formats timestamps in the caller's zone; zone names are ambiguous.
+            env={**os.environ, "TZ": "UTC", "LC_ALL": "C"},
         )
     except (OSError, subprocess.SubprocessError):
         return {"status": "unknown", "last_snapshot_at": None}
@@ -267,7 +280,7 @@ def _read_backup_status() -> dict[str, Any]:
         status = "degraded"
     else:
         status = "unknown"
-    return {"status": status, "last_snapshot_at": ts or None}
+    return {"status": status, "last_snapshot_at": _iso_timestamp(ts)}
 
 
 def main() -> int:
