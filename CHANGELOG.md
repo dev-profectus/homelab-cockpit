@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+### Added
+- **Container sorting:** name A–Z, problems first or longest uptime, compatible with the search and status pills.
+- **Copy MD:** sanitized Markdown health summary (CPU, RAM, disks, Restic, container counts and alerts), with a copy fallback for plain-HTTP dashboards.
+- **Compact view** toggle, persisted in `localStorage`.
+- **Tests:** 22 new Vitest cases (94 frontend tests in total).
+### Changed
+- The container table is now sorted by name by default instead of keeping the server order.
+
 ## [1.3.0] - 2026-12-13
 ### Added
 - **Health alerts banner** (`AlertsBanner.tsx`), shown only when there is a real problem: SMART failure, disk > 85% (critical > 95%), memory > 90% (critical > 97%), a failed Restic run, a backup older than 26 h (critical > 48 h), `unhealthy` containers (critical) and `exited`/`dead` containers (warning).

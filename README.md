@@ -53,6 +53,7 @@ In `live` mode, redeploy [`collector/cockpit-collector.py`](collector/cockpit-co
 
 - **Search** the Docker container list instantly by name or image (case-insensitive).
 - **Status pills** — `All`, `Running` and `Unhealthy / Stopped` (not running, or healthcheck `unhealthy`) — show live counts for the current search.
+- **Sorting** by name (A–Z, default), problems first (`unhealthy`, then not running) or longest uptime, combined with the search and pills. Uptime is read from Docker's status text.
 
 | Key | Action |
 | :--- | :--- |
@@ -61,6 +62,11 @@ In `live` mode, redeploy [`collector/cockpit-collector.py`](collector/cockpit-co
 | `E` | Export the current snapshot as JSON |
 
 Shortcuts are ignored while typing in a text field and when combined with `Ctrl`/`Cmd`/`Alt`.
+
+### Markdown Summary & Compact View
+
+- **Copy MD** (header) copies a health summary: CPU, RAM, disks, Restic backup, container counts and active alerts. Hostname, backup target and device details are left out, and addresses, URLs and token-like strings are redacted. Alerts name the affected containers, so read it before sharing outside your team.
+- **Compact** tightens spacing and table rows; the choice is remembered in the browser's `localStorage`.
 
 ---
 
