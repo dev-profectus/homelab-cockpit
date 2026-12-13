@@ -27,6 +27,7 @@ import {
   filterContainers,
   type ContainerFilter,
 } from "./containerFilter";
+import { CONTAINER_SORTS, sortContainers, type ContainerSort } from "./containerSort";
 import { REFRESH_OPTIONS, useRefreshInterval } from "./refreshInterval";
 import { SHORTCUT_KEYS, useKeyboardShortcuts } from "./useKeyboardShortcuts";
 import type { OverviewResponse, WakeResponse } from "./types";
@@ -77,6 +78,7 @@ export default function App() {
   const refresh = useRefreshInterval();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ContainerFilter>("all");
+  const [sort, setSort] = useState<ContainerSort>("name");
   const [actionToken, setActionToken] = useState<string>(() => {
     try {
       return sessionStorage.getItem("cockpit_action_token") ?? "";
@@ -186,8 +188,8 @@ export default function App() {
   };
 
   const filteredContainers = useMemo(
-    () => (data ? filterContainers(data.containers, query, filter) : []),
-    [data, query, filter]
+    () => (data ? sortContainers(filterContainers(data.containers, query, filter), sort) : []),
+    [data, query, filter, sort]
   );
 
   const filterCounts = useMemo(
@@ -714,6 +716,18 @@ export default function App() {
                   <Kbd>{SHORTCUT_KEYS.search}</Kbd>
                 </span>
               </div>
+              <select
+                aria-label="Sort containers"
+                value={sort}
+                onChange={(e) => setSort(e.target.value as ContainerSort)}
+                className="cursor-pointer rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+              >
+                {CONTAINER_SORTS.map(({ key, label }) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
               <div role="group" aria-label="Filter containers by status" className="flex flex-wrap gap-1.5">
                 {CONTAINER_FILTERS.map(({ key, label }) => (
                   <button

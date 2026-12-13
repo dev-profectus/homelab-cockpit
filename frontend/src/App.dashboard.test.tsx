@@ -115,14 +115,14 @@ describe("container search and status pills", () => {
     expect(pill(/^Running/).textContent).toBe("Running3");
     expect(pill(/Unhealthy/).textContent).toBe("Unhealthy / Stopped2");
     expect(pill(/^All/).getAttribute("aria-pressed")).toBe("true");
-    expect(tableNames()).toEqual(["caddy", "vaultwarden", "jellyfin", "adguardhome"]);
+    expect(tableNames()).toEqual(["adguardhome", "caddy", "jellyfin", "vaultwarden"]);
 
     fireEvent.click(pill(/Unhealthy/));
     expect(pill(/Unhealthy/).getAttribute("aria-pressed")).toBe("true");
-    expect(tableNames()).toEqual(["vaultwarden", "jellyfin"]);
+    expect(tableNames()).toEqual(["jellyfin", "vaultwarden"]);
 
     fireEvent.click(pill(/^Running/));
-    expect(tableNames()).toEqual(["caddy", "vaultwarden", "adguardhome"]);
+    expect(tableNames()).toEqual(["adguardhome", "caddy", "vaultwarden"]);
   });
 
   it("combines search with the active pill and updates counts", async () => {
@@ -138,7 +138,7 @@ describe("container search and status pills", () => {
     expect(screen.getByText(/No containers match the current search and filter/i)).toBeTruthy();
 
     fireEvent.change(search, { target: { value: "" } });
-    expect(tableNames()).toEqual(["vaultwarden", "jellyfin"]);
+    expect(tableNames()).toEqual(["jellyfin", "vaultwarden"]);
   });
 });
 
