@@ -36,10 +36,18 @@ flowchart LR
 Try the full dashboard locally with simulated telemetry and interactive GPU Wake-on-LAN:
 
 ```bash
-docker run --rm -p 8097:8000 ghcr.io/dev-profectus/homelab-cockpit:1.2.0
+docker run --rm -p 8097:8000 ghcr.io/dev-profectus/homelab-cockpit:1.3.0
 ```
 
 Open `http://127.0.0.1:8097` in your browser.
+
+### Health Alerts & Auto-Refresh
+
+A banner appears above the dashboard only when something is wrong, critical alerts first: SMART failure, disk usage above 85%, memory above 90%, a failed or overdue (> 26 h) Restic backup, and `unhealthy` or `exited` containers. A healthy system shows nothing.
+
+The header selector polls every `15s` (default), `30s`, `60s` or not at all (`Paused`), remembered in the browser's `localStorage`.
+
+In `live` mode, redeploy [`collector/cockpit-collector.py`](collector/cockpit-collector.py) with this release: it now reports the backup time as ISO-8601 UTC.
 
 ### Container Search & Keyboard Shortcuts
 

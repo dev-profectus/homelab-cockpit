@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.3.0] - 2026-12-13
+### Added
+- **Health alerts banner** (`AlertsBanner.tsx`), shown only when there is a real problem: SMART failure, disk > 85% (critical > 95%), memory > 90% (critical > 97%), a failed Restic run, a backup older than 26 h (critical > 48 h), `unhealthy` containers (critical) and `exited`/`dead` containers (warning).
+- **Auto-refresh selector** (`15s` / `30s` / `60s` / `Paused`) persisted in `localStorage`; it replaces the ON/OFF button. The default polling interval changes from 10 s to 15 s.
+- **Tests:** 21 new Vitest cases and 1 collector test (72 frontend tests in total).
+### Fixed
+- The collector reports the backup time as ISO-8601 UTC instead of systemd's local format, which browsers cannot parse. Redeploy `collector/cockpit-collector.py` on the host.
+- The dashboard no longer crashes when the browser blocks `sessionStorage`.
+### Changed
+- Version bumped to 1.3.0 (`backend/pyproject.toml`, `__version__` / `GET /api/health`, `frontend/package.json`, README and `docker-compose.example.yml` image `ghcr.io/dev-profectus/homelab-cockpit:1.3.0`).
+
 ## [1.2.0] - 2026-12-12
 ### Added
 - **Container search & status pills:** instant, case-insensitive search by container name or image, plus `All` / `Running` / `Unhealthy / Stopped` pills with live counts for the current search, an empty-state row and a red badge for `unhealthy` healthchecks. Filtering lives in a pure `containerFilter.ts` module.
