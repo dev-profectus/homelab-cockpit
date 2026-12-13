@@ -27,6 +27,7 @@ import {
   filterContainers,
   type ContainerFilter,
 } from "./containerFilter";
+import { REFRESH_OPTIONS, useRefreshInterval } from "./refreshInterval";
 import { SHORTCUT_KEYS, useKeyboardShortcuts } from "./useKeyboardShortcuts";
 import type { OverviewResponse, WakeResponse } from "./types";
 
@@ -73,12 +74,16 @@ export default function App() {
   const [data, setData] = useState<OverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [autoRefresh, setAutoRefresh] = useState(true);
+  const refresh = useRefreshInterval();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ContainerFilter>("all");
-  const [actionToken, setActionToken] = useState<string>(
-    () => sessionStorage.getItem("cockpit_action_token") ?? ""
-  );
+  const [actionToken, setActionToken] = useState<string>(() => {
+    try {
+      return sessionStorage.getItem("cockpit_action_token") ?? "";
+    } catch {
+      return ""; // Storage blocked by the browser: the token is typed again.
+    }
+  });
   const [waking, setWaking] = useState(false);
   const [wakeBanner, setWakeBanner] = useState<{
     ok: boolean;
@@ -113,12 +118,12 @@ export default function App() {
   }, [fetchOverview]);
 
   useEffect(() => {
-    if (!autoRefresh) return;
+    if (refresh.intervalMs === null) return;
     const id = window.setInterval(() => {
       void fetchOverview();
-    }, 10000);
+    }, refresh.intervalMs);
     return () => window.clearInterval(id);
-  }, [autoRefresh, fetchOverview]);
+  }, [refresh.intervalMs, fetchOverview]);
 
   const handleExportJson = () => {
     if (!data) return;
@@ -135,10 +140,14 @@ export default function App() {
 
   const handleTokenChange = (val: string) => {
     setActionToken(val);
-    if (val) {
-      sessionStorage.setItem("cockpit_action_token", val);
-    } else {
-      sessionStorage.removeItem("cockpit_action_token");
+    try {
+      if (val) {
+        sessionStorage.setItem("cockpit_action_token", val);
+      } else {
+        sessionStorage.removeItem("cockpit_action_token");
+      }
+    } catch {
+      // Storage blocked: the token lives only in component state.
     }
   };
 
@@ -268,17 +277,28 @@ export default function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => setAutoRefresh((v) => !v)}
+            <label
               className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                autoRefresh
+                refresh.intervalMs !== null
                   ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
                   : "border-slate-700 bg-slate-900 text-slate-400"
               }`}
             >
               <Activity className="h-3.5 w-3.5" />
-              Auto-refresh {autoRefresh ? "ON" : "OFF"}
-            </button>
+              Auto-refresh
+              <select
+                aria-label="Auto-refresh interval"
+                value={refresh.value}
+                onChange={(e) => refresh.select(e.target.value)}
+                className="cursor-pointer rounded border border-slate-700 bg-slate-950 px-1 text-slate-200 focus:border-emerald-500 focus:outline-none"
+              >
+                {REFRESH_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               onClick={() => void fetchOverview()}
               title={`Refresh telemetry (${SHORTCUT_KEYS.refresh})`}
