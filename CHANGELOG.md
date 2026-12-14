@@ -1,13 +1,17 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.4.0] - 2026-12-14
 ### Added
+- **Shortcuts help:** a dialog listing the keyboard shortcuts, opened with `?` or from the header and closed with `Esc` or a click outside.
 - **Container sorting:** name A–Z, problems first or longest uptime, compatible with the search and status pills.
 - **Copy MD:** sanitized Markdown health summary (CPU, RAM, disks, Restic, container counts and alerts), with a copy fallback for plain-HTTP dashboards.
 - **Compact view** toggle, persisted in `localStorage`.
-- **Tests:** 22 new Vitest cases (94 frontend tests in total).
+- **Tests:** 22 new Vitest cases (plus 4 for the shortcuts help, 98 frontend tests in total).
 ### Changed
 - The container table is now sorted by name by default instead of keeping the server order.
+- Version bumped to 1.4.0 (backend, frontend, `/api/health` and the image tag in the examples).
 
 ## [1.3.0] - 2026-12-13
 ### Added

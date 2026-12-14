@@ -30,8 +30,8 @@ def test_health_version_matches_backend_and_frontend_packages() -> None:
     backend = tomllib.loads((repo / "backend" / "pyproject.toml").read_text(encoding="utf-8"))
     frontend = json.loads((repo / "frontend" / "package.json").read_text(encoding="utf-8"))
 
-    assert client.get("/api/health").json()["version"] == "1.3.0"
-    assert backend["project"]["version"] == frontend["version"] == "1.3.0"
+    assert client.get("/api/health").json()["version"] == "1.4.0"
+    assert backend["project"]["version"] == frontend["version"] == "1.4.0"
 
 
 def test_overview_demo_mode(monkeypatch: pytest.MonkeyPatch) -> None:

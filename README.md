@@ -36,7 +36,7 @@ flowchart LR
 Try the full dashboard locally with simulated telemetry and interactive GPU Wake-on-LAN:
 
 ```bash
-docker run --rm -p 8097:8000 ghcr.io/dev-profectus/homelab-cockpit:1.3.0
+docker run --rm -p 8097:8000 ghcr.io/dev-profectus/homelab-cockpit:1.4.0
 ```
 
 Open `http://127.0.0.1:8097` in your browser.
@@ -60,6 +60,8 @@ In `live` mode, redeploy [`collector/cockpit-collector.py`](collector/cockpit-co
 | `R` | Refresh telemetry now |
 | `/` | Focus the container search |
 | `E` | Export the current snapshot as JSON |
+| `?` | Show or hide the shortcuts help (also the `?` button in the header) |
+| `Esc` | Close the shortcuts help |
 
 Shortcuts are ignored while typing in a text field and when combined with `Ctrl`/`Cmd`/`Alt`.
 
