@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { copyText } from "./clipboard";
 import { AlertsBanner } from "./components/AlertsBanner";
+import { ShortcutsHelp } from "./components/ShortcutsHelp";
 import { Sparkline } from "./components/Sparkline";
 import {
   CONTAINER_FILTERS,
@@ -81,6 +82,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const refresh = useRefreshInterval();
   const { density, toggle: toggleDensity } = useDensity();
+  const [helpOpen, setHelpOpen] = useState(false);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<ContainerFilter>("all");
@@ -214,13 +216,20 @@ export default function App() {
     [data, query]
   );
 
+  // While the help dialog is open, the page behind it does not react to shortcuts.
   useKeyboardShortcuts({
-    refresh: () => void fetchOverview(),
+    refresh: () => {
+      if (!helpOpen) void fetchOverview();
+    },
     search: () => {
+      if (helpOpen) return;
       searchRef.current?.focus();
       searchRef.current?.select();
     },
-    export: handleExportJson,
+    export: () => {
+      if (!helpOpen) handleExportJson();
+    },
+    help: () => setHelpOpen((open) => !open),
   });
 
   const runningCount = useMemo(
@@ -353,6 +362,16 @@ export default function App() {
               className="inline-flex items-center rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-600 hover:bg-slate-800 aria-pressed:border-emerald-500/40 aria-pressed:bg-emerald-500/10 aria-pressed:text-emerald-300"
             >
               Compact
+            </button>
+            <button
+              onClick={() => setHelpOpen(true)}
+              aria-label="Keyboard shortcuts"
+              aria-haspopup="dialog"
+              aria-keyshortcuts={SHORTCUT_KEYS.help}
+              title={`Keyboard shortcuts (${SHORTCUT_KEYS.help})`}
+              className="inline-flex items-center rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-600 hover:bg-slate-800"
+            >
+              ?
             </button>
           </div>
         </header>
@@ -847,6 +866,7 @@ export default function App() {
           </div>
         </section>
       </div>
+      {helpOpen && <ShortcutsHelp onClose={() => setHelpOpen(false)} />}
     </div>
   );
 }

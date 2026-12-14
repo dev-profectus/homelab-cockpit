@@ -1,11 +1,12 @@
 import { useEffect, useRef } from "react";
 
-export type ShortcutAction = "refresh" | "search" | "export";
+export type ShortcutAction = "refresh" | "search" | "export" | "help";
 
 export interface ShortcutHandlers {
   refresh: () => void;
   search: () => void;
   export: () => void;
+  help: () => void;
 }
 
 /** Keys shown in the UI hints; matching is case-insensitive for letters. */
@@ -13,6 +14,7 @@ export const SHORTCUT_KEYS: Record<ShortcutAction, string> = {
   refresh: "R",
   search: "/",
   export: "E",
+  help: "?",
 };
 
 /** True when typing in this element should never trigger a global shortcut. */
@@ -37,12 +39,14 @@ export function shortcutFor(event: KeyboardEvent): ShortcutAction | null {
       return "search";
     case "e":
       return "export";
+    case "?":
+      return "help";
     default:
       return null;
   }
 }
 
-/** Global R / "/" / E shortcuts; ignored while the user types in form fields. */
+/** Global R / "/" / E / "?" shortcuts; ignored while the user types in form fields. */
 export function useKeyboardShortcuts(handlers: ShortcutHandlers): void {
   const latest = useRef(handlers);
   useEffect(() => {

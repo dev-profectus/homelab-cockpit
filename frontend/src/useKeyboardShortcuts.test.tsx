@@ -19,7 +19,7 @@ function keydown(init: KeyboardEventInit, target: EventTarget = document.body): 
 }
 
 function mount(): { handlers: ShortcutHandlers; unmount: () => void } {
-  const handlers = { refresh: vi.fn(), search: vi.fn(), export: vi.fn() };
+  const handlers = { refresh: vi.fn(), search: vi.fn(), export: vi.fn(), help: vi.fn() };
   const { unmount } = renderHook(() => useKeyboardShortcuts(handlers));
   return { handlers, unmount };
 }
@@ -43,6 +43,7 @@ describe("shortcutFor", () => {
     ["/", "search"],
     ["e", "export"],
     ["E", "export"],
+    ["?", "help"],
   ] as const)("maps %s to %s", (key, action) => {
     expect(shortcutFor(event({ key }))).toBe(action);
   });
@@ -59,7 +60,6 @@ describe("shortcutFor", () => {
     { key: "e", isComposing: true },
     { key: "x" },
     { key: "Enter" },
-    { key: "?" },
   ])("ignores %o", (init) => {
     expect(shortcutFor(event(init))).toBeNull();
   });
@@ -136,7 +136,8 @@ describe("useKeyboardShortcuts", () => {
     const first = vi.fn();
     const second = vi.fn();
     const { rerender } = renderHook(
-      ({ refresh }) => useKeyboardShortcuts({ refresh, search: vi.fn(), export: vi.fn() }),
+      ({ refresh }) =>
+        useKeyboardShortcuts({ refresh, search: vi.fn(), export: vi.fn(), help: vi.fn() }),
       { initialProps: { refresh: first } }
     );
 
