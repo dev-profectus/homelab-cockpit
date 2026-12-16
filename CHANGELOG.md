@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- **`GET /api/summary.md`:** read-only operational briefing in Markdown (state, CPU/RAM/temperatures, disks, containers, Restic, AdGuard Home and alerts), sent with `Cache-Control: no-store` and without hostnames, addresses or secrets.
 
 ## [1.4.0] - 2026-12-14
 ### Added

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from homelab_cockpit import __version__
@@ -35,6 +35,7 @@ from homelab_cockpit.models import (
     OverviewResponse,
     WakeResponse,
 )
+from homelab_cockpit.summary import format_summary_markdown
 
 logger = logging.getLogger(__name__)
 
@@ -147,6 +148,16 @@ def get_prometheus_metrics() -> PlainTextResponse:
     return PlainTextResponse(
         "\n".join(lines),
         media_type="text/plain; version=0.0.4; charset=utf-8",
+    )
+
+
+@app.get("/api/summary.md")
+def get_summary_markdown() -> Response:
+    """Read-only operational briefing in Markdown, without hostnames, addresses or secrets."""
+    return Response(
+        content=format_summary_markdown(_get_overview_for_metrics()),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
     )
 
 

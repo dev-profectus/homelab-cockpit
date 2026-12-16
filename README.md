@@ -72,6 +72,16 @@ Shortcuts are ignored while typing in a text field and when combined with `Ctrl`
 
 ---
 
+## Markdown Briefing
+
+```bash
+curl http://127.0.0.1:8097/api/summary.md
+```
+
+`GET /api/summary.md` returns a short report of the current snapshot: overall state, CPU, RAM and temperatures, disks, running containers, Restic backup, AdGuard Home and active alerts. It leaves out the hostname, OS, device names, disk models and backup target, and redacts addresses, URLs and token-like strings. Alerts name the affected containers and mounts. Like the other read endpoints it has no authentication, so keep the cockpit on a private network.
+
+---
+
 ## Local Development
 
 ```bash
