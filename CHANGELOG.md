@@ -3,6 +3,8 @@
 ## [Unreleased]
 ### Added
 - **`GET /api/summary.md`:** read-only operational briefing in Markdown (state, CPU/RAM/temperatures, disks, containers, Restic, AdGuard Home and alerts), sent with `Cache-Control: no-store` and without hostnames, addresses or secrets.
+### Fixed
+- A missing or unreadable host snapshot was reported as `telemetry snapshot is 0s old`; `/api/summary.md`, Copy MD and the dashboard banner now say there is no readable snapshot.
 ### Tests
 - 23 backend cases for `/api/summary.md`: stale, missing, empty or invalid snapshots, naive timestamps, empty or malformed container lists, missing `host`/`storage`/`backup`, out-of-range values, unknown SMART/backup status and the 26 h backup limit (89 backend tests in total).
 - 14 Vitest cases for **Copy MD** (clipboard API, plain-HTTP fallback, failures, 2.5 s reset, stale and degraded snapshots) and degraded rendering (stale banner, error screen and Retry, failed refresh keeping the last snapshot, unreachable AdGuard/SOC, empty container list); 118 frontend tests in total.

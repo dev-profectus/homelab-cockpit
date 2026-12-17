@@ -193,6 +193,19 @@ describe("degraded state rendering", () => {
     expect(screen.getByText("cockpit-collector.timer")).toBeTruthy();
   });
 
+  it("says the snapshot is unreadable instead of 0s old", async () => {
+    fetchMock.mockResolvedValue(ok(snapshot({ snapshot_stale: true, snapshot_age_seconds: 0 })));
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    render(<App />);
+    expect(await screen.findByText(/No readable host telemetry snapshot\./)).toBeTruthy();
+    expect(screen.queryByText(/0s old/)).toBeNull();
+    await click(await copyButton());
+    const md = writeText.mock.calls[0][0] as string;
+    expect(md).toContain("Warning: no readable telemetry snapshot.");
+    expect(md).not.toContain("0s old");
+  });
+
   it("hides the stale banner for a fresh snapshot", async () => {
     render(<App />);
     await copyButton();

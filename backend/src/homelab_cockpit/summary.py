@@ -98,7 +98,12 @@ def format_summary_markdown(overview: OverviewResponse, now: datetime | None = N
     demo = " (demo data)" if overview.mode == "demo" else ""
     lines = [f"# Homelab briefing: {verdict}", "", f"Generated {now:%Y-%m-%dT%H:%M:%SZ}{demo}"]
     if overview.snapshot_stale:
-        lines.append(f"Warning: telemetry snapshot is {overview.snapshot_age_seconds}s old.")
+        # Stale means older than 120 s, so an age of 0 is a missing or unreadable snapshot.
+        lines.append(
+            f"Warning: telemetry snapshot is {overview.snapshot_age_seconds}s old."
+            if overview.snapshot_age_seconds > 0
+            else "Warning: no readable telemetry snapshot."
+        )
 
     temp = "" if host.cpu_temp_c is None else f" ({host.cpu_temp_c:.0f} °C)"
     lines += [

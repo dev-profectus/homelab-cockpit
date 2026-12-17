@@ -101,7 +101,8 @@ def test_unusable_snapshot_is_reported_as_stale(
 ) -> None:
     text = _summary(monkeypatch, tmp_path, snap)
     assert text.startswith("# Homelab briefing: stale telemetry\n")
-    assert "Warning: telemetry snapshot is " in text
+    assert "Warning: no readable telemetry snapshot." in text
+    assert "0s old" not in text
     assert _section(text, "Containers") == ["- 0 of 0 running"]
     assert _section(text, "Disks") == []
 

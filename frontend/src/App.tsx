@@ -382,7 +382,10 @@ export default function App() {
           <div className="mt-5 flex items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
             <ShieldAlert className="h-4 w-4 shrink-0 text-amber-400" />
             <span>
-              Host telemetry snapshot is stale ({data.snapshot_age_seconds}s old). Verify{" "}
+              {data.snapshot_age_seconds > 0
+                ? `Host telemetry snapshot is stale (${data.snapshot_age_seconds}s old).`
+                : "No readable host telemetry snapshot."}{" "}
+              Verify{" "}
               <code className="font-mono text-amber-100">cockpit-collector.timer</code> on the host.
             </span>
           </div>

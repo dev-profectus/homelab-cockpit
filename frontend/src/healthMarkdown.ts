@@ -29,6 +29,16 @@ const isoTime = (value: string | null) => {
   return parsed === null ? "none recorded" : new Date(parsed).toISOString();
 };
 
+/**
+ * Stale means older than 120 s, so a stale snapshot aged 0 s was missing or unreadable
+ * on the server rather than fresh.
+ */
+export function staleText(snapshot: OverviewResponse): string {
+  return snapshot.snapshot_age_seconds > 0
+    ? `telemetry snapshot is ${snapshot.snapshot_age_seconds}s old`
+    : "no readable telemetry snapshot";
+}
+
 /** Health summary of a snapshot in Markdown, without hostnames, URLs, addresses or tokens. */
 export function formatHealthMarkdown(snapshot: OverviewResponse, now: number = Date.now()): string {
   const { host, storage, backup, containers } = snapshot;
@@ -48,9 +58,7 @@ export function formatHealthMarkdown(snapshot: OverviewResponse, now: number = D
     `# Homelab health: ${verdict}`,
     "",
     `Generated ${new Date(now).toISOString()}${snapshot.mode === "demo" ? " (demo data)" : ""}`,
-    ...(snapshot.snapshot_stale
-      ? [`Warning: telemetry snapshot is ${snapshot.snapshot_age_seconds}s old.`]
-      : []),
+    ...(snapshot.snapshot_stale ? [`Warning: ${staleText(snapshot)}.`] : []),
     "",
     "## Host",
     `- CPU: ${host.cpu_percent.toFixed(1)}%` +
