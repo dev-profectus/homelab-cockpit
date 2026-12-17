@@ -68,6 +68,7 @@ Shortcuts are ignored while typing in a text field and when combined with `Ctrl`
 ### Markdown Summary & Compact View
 
 - **Copy MD** (header) copies a health summary: CPU, RAM, disks, Restic backup, container counts and active alerts. Hostname, backup target and device details are left out, and addresses, URLs and token-like strings are redacted. Alerts name the affected containers, so read it before sharing outside your team.
+- On plain HTTP, where browsers refuse the async clipboard, **Copy MD** falls back to a hidden text field; the button shows `Copied` or `Copy failed` for 2.5 s, then `Copy MD` again. If a later refresh fails, the last snapshot stays on screen and is still the one copied.
 - **Compact** tightens spacing and table rows; the choice is remembered in the browser's `localStorage`.
 
 ---
@@ -79,6 +80,48 @@ curl http://127.0.0.1:8097/api/summary.md
 ```
 
 `GET /api/summary.md` returns a short report of the current snapshot: overall state, CPU, RAM and temperatures, disks, running containers, Restic backup, AdGuard Home and active alerts. It leaves out the hostname, OS, device names, disk models and backup target, and redacts addresses, URLs and token-like strings. Alerts name the affected containers and mounts. Like the other read endpoints it has no authentication, so keep the cockpit on a private network.
+
+Output in demo mode (`COCKPIT_MODE=demo`):
+
+```markdown
+# Homelab briefing: healthy
+
+Generated 2026-12-17T22:16:44Z (demo data)
+
+## Host
+- CPU: 11.4% (47 °C)
+- RAM: 5.2 / 15.4 GB (34%)
+
+## Disks
+- /: 33.9% of 98 GB, SMART PASSED, 25 °C
+- /data: 23.9% of 916 GB, SMART PASSED, 26 °C
+
+## Containers
+- 12 of 12 running
+
+## Restic backup
+- Status: healthy
+- Last snapshot: 2026-12-17T22:16:44Z
+
+## AdGuard Home
+- 42815 queries, 22.5% blocked
+
+## Alerts
+- None
+```
+
+Degraded input never fails the request (always `200`, `text/markdown; charset=utf-8`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`):
+
+| Situation | Briefing |
+| :--- | :--- |
+| Snapshot older than 120 s | Title `stale telemetry` (or the alert count) and a `Warning: telemetry snapshot is Ns old.` line |
+| Snapshot missing, empty, invalid JSON or with an unreadable `generated_at` | Treated as stale; empty `Disks` and `- 0 of 0 running` |
+| `containers` empty, not a list or with malformed entries | Malformed entries are skipped; counts use the valid ones |
+| `host`, `storage` or `backup` missing | Defaults (`0.0%`, no disks, `Status: unknown`, `none recorded`) |
+| Unknown SMART or backup status | Printed as `unknown`, never echoed |
+| AdGuard Home not configured or down | `- Not reachable` |
+
+The dashboard's **Copy MD** builds the same kind of summary in the browser (title `Homelab health:`) from the snapshot on screen, so it works without a second request.
 
 ---
 
