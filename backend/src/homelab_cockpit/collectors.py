@@ -32,6 +32,7 @@ from homelab_cockpit.models import (
 MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
 # A real snapshot or upstream reply is a few KiB; anything past this is not read whole.
 MAX_JSON_BYTES = 4 * 1024 * 1024
+STALE_AFTER_SECONDS = 120
 
 
 def _loads_bounded(raw: bytes) -> Any:
@@ -305,9 +306,12 @@ def build_live_overview(settings: Settings) -> OverviewResponse:
             gen_dt = datetime.fromisoformat(raw_generated)
             if gen_dt.tzinfo is None:
                 gen_dt = gen_dt.replace(tzinfo=UTC)
-            age_seconds = max(0, int((datetime.now(UTC) - gen_dt).total_seconds()))
-            is_stale = age_seconds > 120
-        except ValueError:
+            delta = int((datetime.now(UTC) - gen_dt).total_seconds())
+            age_seconds = max(0, delta)
+            # More than the staleness window in the future is a broken clock or file, not a
+            # fresh reading: without this it would never turn stale.
+            is_stale = delta > STALE_AFTER_SECONDS or delta < -STALE_AFTER_SECONDS
+        except (ValueError, OverflowError):
             is_stale = True
 
     return OverviewResponse(

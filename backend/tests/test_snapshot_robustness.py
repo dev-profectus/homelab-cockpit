@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -155,3 +156,30 @@ def test_upstream_json_that_cannot_be_used_is_none(
 
     monkeypatch.setattr(collectors.http.client, "HTTPConnection", FakeConnection)
     assert collectors._http_get_json("http://upstream.invalid/api") is None
+
+
+def _at(seconds_from_now: float) -> str:
+    return (datetime.now(UTC) + timedelta(seconds=seconds_from_now)).isoformat()
+
+
+@pytest.mark.parametrize(
+    ("generated_at", "stale"),
+    [
+        (lambda: _at(-30), False),
+        (lambda: _at(60), False),  # small clock skew between collector and API
+        (lambda: _at(3600), True),
+        (lambda: "2999-01-01T00:00:00+00:00", True),
+        (lambda: _at(-600), True),
+        (lambda: "9999-12-31T23:59:59-23:59", True),
+        (lambda: "not a date", True),
+    ],
+    ids=["fresh", "skew", "hour-ahead", "year-2999", "old", "max-date", "invalid"],
+)
+def test_future_snapshots_are_stale(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, generated_at, stale: bool
+) -> None:
+    client = _live(monkeypatch, tmp_path, json.dumps({"generated_at": generated_at()}))
+    overview = client.get("/api/overview").json()
+    assert overview["snapshot_stale"] is stale
+    assert overview["snapshot_age_seconds"] >= 0
+    assert f"homelab_snapshot_stale {int(stale)}" in client.get("/api/metrics").text
