@@ -57,6 +57,17 @@ app = FastAPI(
 )
 
 
+def _token_matches(provided: str | None, expected: str) -> bool:
+    """Constant-time compare on bytes.
+
+    compare_digest() raises TypeError (a 500) on str with non-ASCII characters; Starlette
+    decodes header bytes as latin-1, so encoding back gives the bytes the client sent.
+    """
+    if not provided:
+        return False
+    return hmac.compare_digest(provided.encode("latin-1", "replace"), expected.encode("utf-8"))
+
+
 def _verify_action_token(settings: Settings, provided: str | None) -> None:
     """Enforce X-Action-Token (fail-closed in live mode) with brute-force throttling."""
     now = time.monotonic()
@@ -75,15 +86,13 @@ def _verify_action_token(settings: Settings, provided: str | None) -> None:
                 status_code=503,
                 detail="COCKPIT_ACTION_TOKEN is not configured on the server.",
             )
-        if not provided or not hmac.compare_digest(provided, settings.action_token):
+        if not _token_matches(provided, settings.action_token):
             with _WAKE_LOCK:
                 _AUTH_FAILURES.append(time.monotonic())
             raise HTTPException(status_code=401, detail="Invalid or missing X-Action-Token.")
         return
 
-    if settings.action_token and (
-        not provided or not hmac.compare_digest(provided, settings.action_token)
-    ):
+    if settings.action_token and not _token_matches(provided, settings.action_token):
         with _WAKE_LOCK:
             _AUTH_FAILURES.append(time.monotonic())
         raise HTTPException(status_code=401, detail="Invalid or missing X-Action-Token.")
