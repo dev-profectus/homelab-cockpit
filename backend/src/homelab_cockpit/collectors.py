@@ -10,6 +10,7 @@ import re
 import socket
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -29,6 +30,27 @@ from homelab_cockpit.models import (
 )
 
 MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
+# A real snapshot or upstream reply is a few KiB; anything past this is not read whole.
+MAX_JSON_BYTES = 4 * 1024 * 1024
+
+
+def _loads_bounded(raw: bytes) -> Any:
+    """Parse JSON bytes, or None when oversized, not UTF-8, invalid or nested too deeply."""
+    if len(raw) > MAX_JSON_BYTES:
+        return None
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (ValueError, RecursionError):  # ValueError covers UnicodeDecodeError and JSON errors
+        return None
+
+
+def _read_json_file(path: Path) -> Any:
+    """Read at most MAX_JSON_BYTES + 1 bytes so a giant file is never loaded whole."""
+    try:
+        with path.open("rb") as fh:
+            return _loads_bounded(fh.read(MAX_JSON_BYTES + 1))
+    except OSError:
+        return None
 
 
 def _safe_float(
@@ -86,12 +108,11 @@ def _http_get_json(
     try:
         conn.request("GET", path, headers=headers or {})
         resp = conn.getresponse()
-        body = resp.read().decode("utf-8", errors="replace")
         if resp.status >= 300:
             return None
-        parsed_body = json.loads(body)
+        parsed_body = _loads_bounded(resp.read(MAX_JSON_BYTES + 1))
         return parsed_body if isinstance(parsed_body, dict) else None
-    except (OSError, http.client.HTTPException, json.JSONDecodeError):
+    except (OSError, http.client.HTTPException):
         return None
     finally:
         conn.close()
@@ -101,11 +122,8 @@ def read_live_snapshot(settings: Settings) -> dict[str, Any]:
     """Read host-generated read-only JSON snapshot (containers, host, SMART, backup)."""
     if not settings.snapshot_path.is_file():
         return {}
-    try:
-        data = json.loads(settings.snapshot_path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return {}
+    data = _read_json_file(settings.snapshot_path)
+    return data if isinstance(data, dict) else {}
 
 
 def parse_containers(snap: dict[str, Any]) -> list[ContainerInfo]:
@@ -187,7 +205,7 @@ def read_soc_status(settings: Settings) -> SocStatus:
 
     if settings.soc_state_path.is_file():
         try:
-            state = json.loads(settings.soc_state_path.read_text(encoding="utf-8"))
+            state = _read_json_file(settings.soc_state_path)
             if isinstance(state, dict):
                 files_map = state.get("files")
                 if isinstance(files_map, dict) and files_map:
@@ -201,7 +219,7 @@ def read_soc_status(settings: Settings) -> SocStatus:
                                 active_alerts += 1
                         except (TypeError, ValueError):
                             continue
-        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        except (ValueError, TypeError):
             pass
 
     return SocStatus(

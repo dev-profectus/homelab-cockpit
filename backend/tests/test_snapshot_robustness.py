@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from homelab_cockpit import collectors
 from homelab_cockpit.app import app
-from homelab_cockpit.collectors import _safe_float, _safe_int
+from homelab_cockpit.collectors import MAX_JSON_BYTES, _safe_float, _safe_int
 
 
 def _live(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, snapshot: str | bytes) -> TestClient:
@@ -67,3 +68,90 @@ def test_unreadable_cpu_temperature_is_unknown(
 ) -> None:
     client = _live(monkeypatch, tmp_path, f'{{"host": {{"cpu_temp_c": {raw}}}}}')
     assert client.get("/api/overview").json()["host"]["cpu_temp_c"] is None
+
+
+DEEP = '{"a": ' + "[" * 5000 + "]" * 5000 + "}"
+
+
+@pytest.mark.parametrize(
+    "snapshot",
+    [
+        DEEP,
+        b'{"host": {"hostname": "\xff"}}',
+        b"\x00\x01\x02",
+        '{"host": {"hostname": "' + "x" * (5 * 1024 * 1024) + '"}}',
+    ],
+    ids=["deeply-nested", "not-utf8", "binary", "over-4-mib"],
+)
+def test_unusable_snapshots_read_as_missing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, snapshot: str | bytes
+) -> None:
+    client = _live(monkeypatch, tmp_path, snapshot)
+    for url in ("/api/overview", "/api/containers", "/api/storage", "/api/backup"):
+        assert client.get(url).status_code == 200, url
+    overview = client.get("/api/overview").json()
+    assert overview["snapshot_stale"] is True
+    assert overview["host"]["hostname"] == "homeserver"
+    assert client.get("/api/metrics").status_code == 200
+    assert client.get("/api/summary.md").status_code == 200
+
+
+def test_giant_snapshot_is_not_read_whole(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    client = _live(monkeypatch, tmp_path, "{}")
+    giant = tmp_path / "snapshot.json"
+    with giant.open("wb") as fh:
+        fh.write(b'{"pad": "')
+        fh.truncate(64 * 1024 * 1024)  # sparse 64 MiB file
+    read_sizes: list[int] = []
+    real_open = Path.open
+
+    def spy_open(self: Path, *args, **kwargs):
+        fh = real_open(self, *args, **kwargs)
+        real_read = fh.read
+
+        def read(size: int = -1) -> bytes:
+            read_sizes.append(size)
+            return real_read(size)
+
+        fh.read = read
+        return fh
+
+    monkeypatch.setattr(Path, "open", spy_open)
+    assert client.get("/api/overview").json()["snapshot_stale"] is True
+    assert read_sizes and all(0 < size <= MAX_JSON_BYTES + 1 for size in read_sizes)
+
+
+def test_deeply_nested_soc_state_is_ignored(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    client = _live(monkeypatch, tmp_path, "{}")
+    (tmp_path / "soc-state.json").write_text(DEEP, encoding="utf-8")
+    response = client.get("/api/overview")
+    assert response.status_code == 200
+    assert response.json()["soc"]["active_cooldown_alerts"] == 0
+
+
+@pytest.mark.parametrize(
+    "body",
+    [DEEP.encode(), b"\xff\xfe", b"x" * (MAX_JSON_BYTES + 10), b"[1]"],
+    ids=["deep", "not-utf8", "oversized", "list"],
+)
+def test_upstream_json_that_cannot_be_used_is_none(
+    monkeypatch: pytest.MonkeyPatch, body: bytes
+) -> None:
+    class FakeResponse:
+        status = 200
+
+        def read(self, size: int = -1) -> bytes:
+            return body if size < 0 else body[:size]
+
+    class FakeConnection:
+        def __init__(self, *_a: object, **_k: object) -> None: ...
+        def request(self, *_a: object, **_k: object) -> None: ...
+        def getresponse(self) -> FakeResponse:
+            return FakeResponse()
+
+        def close(self) -> None: ...
+
+    monkeypatch.setattr(collectors.http.client, "HTTPConnection", FakeConnection)
+    assert collectors._http_get_json("http://upstream.invalid/api") is None
