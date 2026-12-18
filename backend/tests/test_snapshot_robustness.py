@@ -71,7 +71,10 @@ def test_unreadable_cpu_temperature_is_unknown(
     assert client.get("/api/overview").json()["host"]["cpu_temp_c"] is None
 
 
-DEEP = '{"a": ' + "[" * 5000 + "]" * 5000 + "}"
+# Deep enough to exhaust the C recursion limit on every platform (Linux allows far more
+# nesting than Windows), and still only ~200 KB.
+DEPTH = 100_000
+DEEP = '{"a": ' + "[" * DEPTH + "]" * DEPTH + "}"
 
 
 @pytest.mark.parametrize(
