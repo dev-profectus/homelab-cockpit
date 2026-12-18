@@ -3,6 +3,12 @@ services:
     image: ghcr.io/dev-profectus/homelab-cockpit:1.4.0
     container_name: homelab-cockpit
     restart: unless-stopped
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     # Note: for LAN Layer-2 GPU Wake-on-LAN broadcasts, use network_mode: host with --host 127.0.0.1
     network_mode: bridge
     ports:
@@ -14,12 +20,13 @@ services:
       - /var/lib/log-sentinel-shipper/state.json:/data/soc-state.json:ro
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:noexec,nosuid
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m
+    pids_limit: 128
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
       interval: 30s
