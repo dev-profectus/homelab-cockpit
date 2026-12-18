@@ -86,8 +86,8 @@ jobs:
       - name: Run compose-guard on Compose template
         run: |
           docker run --rm -v "${{ github.workspace }}:/scan:ro" \
-            ghcr.io/dev-profectus/compose-guard:1.0.0 \
-            /scan/docker-compose.example.yml --fail-on high
+            ghcr.io/dev-profectus/compose-guard:1.5.0 \
+            /scan/docker-compose.example.yml --min-score 100 --fail-on high
 
   container:
     name: Build & Publish Container (GHCR)
