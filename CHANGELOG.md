@@ -1,11 +1,14 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.5.0] - 2026-12-18
 ### Added
 - **`GET /api/summary.md`:** read-only operational briefing in Markdown (state, CPU/RAM/temperatures, disks, containers, Restic, AdGuard Home and alerts), sent with `Cache-Control: no-store` and without hostnames, addresses or secrets.
 ### Security
 - Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`; every `/api/` response, errors included, also `Cache-Control: no-store`. The SPA may still be cached.
 - CI: all GitHub Actions are pinned to full commit SHAs (with the version as a comment).
+- CI scans the Compose template with `compose-guard` 1.5.0 (was 1.0.0) and requires 100/100; the template now sets `cpus`, `pids_limit`, log rotation and `tmpfs` `noexec,nosuid`.
 ### Fixed
 - **`NaN`/`Infinity` in the snapshot** reached `/api/summary.md` ("RAM: inf / 8.0 GB", a "Memory usage at inf%" alert) and the metrics; `1e400` made `/api/overview` fail with 500. Non-finite, overflowing and boolean numbers now fall back to their defaults, and an unreadable CPU temperature is unknown instead of 0 °C.
 - **A deeply nested snapshot or SOC state** made `/api/overview` fail with 500; snapshots, SOC state and upstream replies over 4 MiB, not UTF-8 or nested too deeply now read as missing, and files are never read whole.
