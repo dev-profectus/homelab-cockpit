@@ -6,10 +6,12 @@ import secrets
 from collections.abc import Iterator
 
 import pytest
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 
 from homelab_cockpit import app as app_mod
-from homelab_cockpit.app import app
+from homelab_cockpit.app import API_HEADERS, SECURITY_HEADERS, app
 
 
 @pytest.fixture(autouse=True)
@@ -44,3 +46,40 @@ def test_a_non_ascii_configured_token_still_works(monkeypatch: pytest.MonkeyPatc
         client.post("/api/gpu/wake", headers={"X-Action-Token": token.encode()}).status_code == 200
     )
     assert client.post("/api/gpu/wake", headers={"X-Action-Token": b"errado"}).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("method", "url"),
+    [
+        ("GET", "/api/health"),
+        ("GET", "/api/overview"),
+        ("GET", "/api/metrics"),
+        ("GET", "/api/summary.md"),
+        ("GET", "/api/gpu/status"),
+        ("GET", "/api/nope"),
+        ("POST", "/api/gpu/wake"),
+        ("POST", "/api/overview"),
+    ],
+)
+def test_api_responses_carry_security_headers(
+    monkeypatch: pytest.MonkeyPatch, method: str, url: str
+) -> None:
+    monkeypatch.setenv("COCKPIT_MODE", "live")
+    monkeypatch.delenv("COCKPIT_ACTION_TOKEN", raising=False)
+    response = TestClient(app).request(method, url)
+    for name, value in {**SECURITY_HEADERS, **API_HEADERS}.items():
+        assert response.headers.get(name) == value, (url, response.status_code, name)
+
+
+def test_spa_is_not_framed_but_may_be_cached(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html><title>t</title>", encoding="utf-8")
+    probe = FastAPI()
+    probe.middleware("http")(app_mod._security_headers)
+    probe.mount("/", StaticFiles(directory=str(dist), html=True))
+    response = TestClient(probe).get("/")
+    assert response.status_code == 200
+    for name, value in SECURITY_HEADERS.items():
+        assert response.headers.get(name) == value
+    assert "no-store" not in response.headers.get("cache-control", "")

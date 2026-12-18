@@ -7,10 +7,11 @@ import logging
 import threading
 import time
 from collections import deque
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -55,6 +56,27 @@ app = FastAPI(
     version=__version__,
     description="Zero-docker-socket homelab observability dashboard & authenticated GPU WoL.",
 )
+
+
+# Every response: the dashboard must not be framed (the wake button) or MIME-sniffed.
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
+# API only: live telemetry and briefings must not sit in browser or proxy caches.
+API_HEADERS = {"Cache-Control": "no-store"}
+
+
+@app.middleware("http")
+async def _security_headers(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    response = await call_next(request)
+    extra = API_HEADERS if request.url.path.startswith("/api/") else {}
+    for name, value in {**SECURITY_HEADERS, **extra}.items():
+        response.headers.setdefault(name, value)
+    return response
 
 
 def _token_matches(provided: str | None, expected: str) -> bool:
