@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import http.client
 import json
+import math
 import re
 import socket
 import time
@@ -37,9 +38,14 @@ def _safe_float(
     min_val: float | None = None,
     max_val: float | None = None,
 ) -> float:
+    if isinstance(value, bool):  # float(True) == 1.0 is not a reading
+        return default
     try:
         num = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        return default
+    # NaN/Infinity are valid JSON for Python and would reach the API, metrics and summary.
+    if not math.isfinite(num):
         return default
     if min_val is not None:
         num = max(min_val, num)
@@ -51,7 +57,7 @@ def _safe_float(
 def _safe_int(value: Any, default: int = 0) -> int:
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # OverflowError: int(1e400)
         return default
 
 
@@ -254,7 +260,8 @@ def build_live_overview(settings: Settings) -> OverviewResponse:
     host_raw = snap.get("host", {}) if isinstance(snap.get("host"), dict) else {}
 
     raw_temp = host_raw.get("cpu_temp_c")
-    cpu_temp = _safe_float(raw_temp, 0.0) if raw_temp is not None else None
+    temp = _safe_float(raw_temp, math.nan) if raw_temp is not None else math.nan
+    cpu_temp = temp if math.isfinite(temp) else None  # unreadable reads as unknown, not 0 °C
     raw_bat = host_raw.get("battery_percent")
     bat_pct = _safe_int(raw_bat, 0) if raw_bat is not None else None
     raw_lim = host_raw.get("battery_limit_percent")

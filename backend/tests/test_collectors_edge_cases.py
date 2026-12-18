@@ -80,7 +80,16 @@ def test_backup_section_partial_shapes(backup: object, status: str, last: str | 
 
 @pytest.mark.parametrize(
     ("value", "expected"),
-    [("42.5", 42.5), (None, 0.0), ("bad", 0.0), ("inf", 100.0), ("-inf", 0.0), (250, 100.0)],
+    [
+        ("42.5", 42.5),
+        (None, 0.0),
+        ("bad", 0.0),
+        ("inf", 0.0),
+        ("-inf", 0.0),
+        ("nan", 0.0),
+        (True, 0.0),
+        (250, 100.0),
+    ],
 )
 def test_safe_float_clamps_and_defaults(value: object, expected: float) -> None:
     result = _safe_float(value, min_val=0.0, max_val=100.0)
@@ -133,7 +142,7 @@ def test_wol_packet_is_102_bytes_with_sixteen_repetitions(
 
     monkeypatch.setattr(collectors.socket, "socket", FakeSocket)
     send_wol_magic_packet("02-00-5e-10-00-01", "192.0.2.255")
-    (packet, addr), = sent
+    ((packet, addr),) = sent
     assert addr == ("192.0.2.255", 9)
     assert len(packet) == 102
     assert packet[:6] == b"\xff" * 6

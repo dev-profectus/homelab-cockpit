@@ -178,8 +178,9 @@ def test_non_numeric_and_out_of_range_host_values(
 ) -> None:
     host = {"cpu_percent": "n/a", "ram_used_gb": -4, "ram_total_gb": 0, "cpu_temp_c": "hot"}
     text = _summary(monkeypatch, tmp_path, _fresh(host=host))
-    # ram_total_gb is clamped to 0.1 so the percentage never divides by zero.
-    assert _section(text, "Host") == ["- CPU: 0.0% (0 °C)", "- RAM: 0.0 / 0.1 GB (0%)"]
+    # ram_total_gb is clamped to 0.1 so the percentage never divides by zero; an unreadable
+    # temperature is unknown and left out, not shown as 0 °C.
+    assert _section(text, "Host") == ["- CPU: 0.0%", "- RAM: 0.0 / 0.1 GB (0%)"]
 
 
 def test_disk_without_temperature_and_unknown_smart(
