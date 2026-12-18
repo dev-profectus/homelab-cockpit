@@ -20,6 +20,7 @@ import {
   Thermometer,
   Zap,
 } from "lucide-react";
+import { isOverviewResponse, requestJson, RequestTimeoutError } from "./apiFetch";
 import { copyText } from "./clipboard";
 import { AlertsBanner } from "./components/AlertsBanner";
 import { ShortcutsHelp } from "./components/ShortcutsHelp";
@@ -108,18 +109,21 @@ export default function App() {
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const res = await fetch("/api/overview", { signal: controller.signal });
+      const res = await requestJson("/api/overview", { signal: controller.signal });
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
-      const payload = (await res.json()) as OverviewResponse;
-      setData(payload);
+      if (!isOverviewResponse(res.body)) {
+        throw new Error("Unexpected response from /api/overview");
+      }
+      setData(res.body);
       setError(null);
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
+      // Superseded by a newer refresh: that one reports its own result.
+      if (controller.signal.aborted && !(err instanceof RequestTimeoutError)) return;
       setError(err instanceof Error ? err.message : "Failed to fetch telemetry");
     } finally {
-      setLoading(false);
+      if (abortRef.current === controller) setLoading(false);
     }
   }, []);
 
@@ -180,10 +184,10 @@ export default function App() {
       if (actionToken.trim()) {
         headers["X-Action-Token"] = actionToken.trim();
       }
-      const res = await fetch("/api/gpu/wake", { method: "POST", headers });
-      const body = (await res.json().catch(() => ({}))) as Partial<WakeResponse> & {
-        detail?: string;
-      };
+      const res = await requestJson("/api/gpu/wake", { method: "POST", headers });
+      const body = (
+        typeof res.body === "object" && res.body !== null ? res.body : {}
+      ) as Partial<WakeResponse> & { detail?: string };
       if (!res.ok) {
         setWakeBanner({
           ok: false,

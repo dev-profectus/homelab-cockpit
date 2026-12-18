@@ -134,6 +134,9 @@ describe("Homelab Cockpit App", () => {
     await waitFor(() =>
       expect(screen.getByText(/Simulated Wake-on-LAN packet sent/i)).toBeTruthy()
     );
-    expect(fetchMock).toHaveBeenCalledWith("/api/gpu/wake", { method: "POST", headers: {} });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/gpu/wake",
+      expect.objectContaining({ method: "POST", headers: {} })
+    );
   });
 });
