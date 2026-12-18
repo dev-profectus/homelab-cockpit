@@ -3,9 +3,18 @@
 ## [Unreleased]
 ### Added
 - **`GET /api/summary.md`:** read-only operational briefing in Markdown (state, CPU/RAM/temperatures, disks, containers, Restic, AdGuard Home and alerts), sent with `Cache-Control: no-store` and without hostnames, addresses or secrets.
+### Security
+- Every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`; every `/api/` response, errors included, also `Cache-Control: no-store`. The SPA may still be cached.
+- CI: all GitHub Actions are pinned to full commit SHAs (with the version as a comment).
 ### Fixed
+- **`NaN`/`Infinity` in the snapshot** reached `/api/summary.md` ("RAM: inf / 8.0 GB", a "Memory usage at inf%" alert) and the metrics; `1e400` made `/api/overview` fail with 500. Non-finite, overflowing and boolean numbers now fall back to their defaults, and an unreadable CPU temperature is unknown instead of 0 °C.
+- **A deeply nested snapshot or SOC state** made `/api/overview` fail with 500; snapshots, SOC state and upstream replies over 4 MiB, not UTF-8 or nested too deeply now read as missing, and files are never read whole.
+- **A snapshot dated in the future** (more than 120 s ahead) was never flagged stale; it now is.
+- **`X-Action-Token` with non-ASCII bytes** made `/api/gpu/wake` fail with 500 instead of 401.
+- **UI:** a hung API kept the dashboard on "loading" (with auto-refresh off) and the Wake button disabled forever; requests now time out after 15 s with an error. An unexpected 200 reply (`null`, a proxy page) shows an error instead of a blank page.
 - A missing or unreadable host snapshot was reported as `telemetry snapshot is 0s old`; `/api/summary.md`, Copy MD and the dashboard banner now say there is no readable snapshot.
 ### Tests
+- Robustness: non-finite and overflowing numbers, deeply nested, non-UTF-8, binary and oversized snapshots (read in bounded chunks), future timestamps, upstream replies, token encodings, security headers, and Vitest cases for request timeouts and unexpected replies (135 backend and 135 frontend tests).
 - 23 backend cases for `/api/summary.md`: stale, missing, empty or invalid snapshots, naive timestamps, empty or malformed container lists, missing `host`/`storage`/`backup`, out-of-range values, unknown SMART/backup status and the 26 h backup limit (89 backend tests in total).
 - 14 Vitest cases for **Copy MD** (clipboard API, plain-HTTP fallback, failures, 2.5 s reset, stale and degraded snapshots) and degraded rendering (stale banner, error screen and Retry, failed refresh keeping the last snapshot, unreachable AdGuard/SOC, empty container list); 118 frontend tests in total.
 ### Docs
