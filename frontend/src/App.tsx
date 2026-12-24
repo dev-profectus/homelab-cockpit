@@ -382,6 +382,16 @@ export default function App() {
 
         <AlertsBanner data={data} />
 
+        {error && (
+          <div
+            role="alert"
+            className="mt-5 flex items-center gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+          >
+            <ShieldAlert className="h-4 w-4 shrink-0 text-rose-400" />
+            <span>Refresh failed ({error}). The figures below are from the last good reply.</span>
+          </div>
+        )}
+
         {data.snapshot_stale && (
           <div className="mt-5 flex items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
             <ShieldAlert className="h-4 w-4 shrink-0 text-amber-400" />
