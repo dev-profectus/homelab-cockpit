@@ -201,7 +201,11 @@ def _record_live_history(ov: OverviewResponse) -> list[HistoryPoint]:
         ram_percent=ram_pct,
         adguard_blocked_percent=ov.adguard.blocked_percent,
     )
+    # A missing or unreadable snapshot (stale with no age) has only placeholder zeros.
+    measured = not (ov.snapshot_stale and ov.snapshot_age_seconds == 0)
     with _HISTORY_LOCK:
+        if not measured:
+            return list(_LIVE_HISTORY)
         if not _LIVE_HISTORY or _LIVE_HISTORY[-1].timestamp != point.timestamp:
             _LIVE_HISTORY.append(point)
         return list(_LIVE_HISTORY)

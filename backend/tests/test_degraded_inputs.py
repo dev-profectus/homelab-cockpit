@@ -66,3 +66,14 @@ def test_a_mistyped_service_url_reads_as_unreachable(
 
     assert client.get("/api/overview").status_code == 200
     assert client.get("/api/summary.md").status_code == 200
+
+
+def test_a_missing_snapshot_adds_no_history_sample(snapshot: Path) -> None:
+    for _ in range(3):
+        assert client.get("/api/overview").json()["history"] == []
+
+    snapshot.write_text('{"host": {"cpu_percent": 40}}', encoding="utf-8")
+    assert [p["cpu_percent"] for p in client.get("/api/overview").json()["history"]] == [40.0]
+
+    snapshot.unlink()
+    assert [p["cpu_percent"] for p in client.get("/api/overview").json()["history"]] == [40.0]
