@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.6.0] - 2026-12-24
+### Changed
+- CI scans the Compose template with `compose-guard` 1.6.0 (33 rules).
 ### Security
 - **The token throttle could be outrun:** guesses sent in parallel were all checked before any was counted; more than five a minute got through.
 ### Fixed
