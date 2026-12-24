@@ -55,3 +55,14 @@ def test_a_backup_date_out_of_range_reads_as_unreadable(snapshot: Path) -> None:
 
     assert response.status_code == 200
     assert "Restic backup timestamp is unreadable" in response.text
+
+
+@pytest.mark.parametrize("url", ["http://adguard:80a", "http://adguard:99999", "http://[adguard"])
+@pytest.mark.parametrize("setting", ["ADGUARD_URL", "SIEM_URL", "GPU_OLLAMA_URL"])
+def test_a_mistyped_service_url_reads_as_unreachable(
+    snapshot: Path, monkeypatch: pytest.MonkeyPatch, setting: str, url: str
+) -> None:
+    monkeypatch.setenv(setting, url)
+
+    assert client.get("/api/overview").status_code == 200
+    assert client.get("/api/summary.md").status_code == 200

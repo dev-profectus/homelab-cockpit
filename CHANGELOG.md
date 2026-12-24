@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Fixed
+- **A mistyped port or bracket in `ADGUARD_URL`, `SIEM_URL` or `GPU_OLLAMA_URL`** made the whole dashboard fail with 500; that service now reads as unreachable.
 - **A disk with `NaN`/`Infinity` sizes** reached the API as `null` (and `nan% of inf GB` in the summary); they now read as 0 and the disk, with its SMART verdict, stays listed.
 - **A backup date at the edge of the calendar** made `/api/summary.md` fail with 500; it is now reported as unreadable.
 

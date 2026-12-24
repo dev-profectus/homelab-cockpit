@@ -93,11 +93,13 @@ def _http_get_json(
     """Perform a minimal JSON GET using stdlib http.client (avoids urllib B310)."""
     if not url:
         return None
-    parsed = urlparse(url)
+    try:  # a mistyped bracket or port raises here: that service is unreachable, not the API
+        parsed = urlparse(url)
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    except ValueError:
+        return None
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         return None
-
-    port = parsed.port or (443 if parsed.scheme == "https" else 80)
     path = parsed.path or "/"
     if parsed.query:
         path = f"{path}?{parsed.query}"
