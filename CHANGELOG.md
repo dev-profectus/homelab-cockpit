@@ -1,7 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+### Security
+- **The token throttle could be outrun:** guesses sent in parallel were all checked before any was counted; more than five a minute got through.
 ### Fixed
+- **A Wake-on-LAN packet that failed to send** still started the 10 s cooldown, so the retry got 429.
 - **Without a readable snapshot** every refresh added a 0% sample to the CPU and RAM history; no sample is added now.
 - **A mistyped port or bracket in `ADGUARD_URL`, `SIEM_URL` or `GPU_OLLAMA_URL`** made the whole dashboard fail with 500; that service now reads as unreachable.
 - **A disk with `NaN`/`Infinity` sizes** reached the API as `null` (and `nan% of inf GB` in the summary); they now read as 0 and the disk, with its SMART verdict, stays listed.

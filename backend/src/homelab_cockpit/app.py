@@ -92,8 +92,10 @@ def _token_matches(provided: str | None, expected: str) -> bool:
 
 def _verify_action_token(settings: Settings, provided: str | None) -> None:
     """Enforce X-Action-Token (fail-closed in live mode) with brute-force throttling."""
-    now = time.monotonic()
+    # One lock from the check to the record: requests in parallel must not all be counted
+    # against the same, still empty, list of failures.
     with _WAKE_LOCK:
+        now = time.monotonic()
         while _AUTH_FAILURES and now - _AUTH_FAILURES[0] > 60.0:
             _AUTH_FAILURES.popleft()
         if len(_AUTH_FAILURES) >= _MAX_AUTH_FAILURES_PER_MIN:
@@ -101,23 +103,14 @@ def _verify_action_token(settings: Settings, provided: str | None) -> None:
                 status_code=429,
                 detail="Too many failed token attempts. Wait 60 seconds.",
             )
-
-    if settings.mode == "live":
-        if not settings.action_token:
+        if settings.mode == "live" and not settings.action_token:
             raise HTTPException(
                 status_code=503,
                 detail="COCKPIT_ACTION_TOKEN is not configured on the server.",
             )
-        if not _token_matches(provided, settings.action_token):
-            with _WAKE_LOCK:
-                _AUTH_FAILURES.append(time.monotonic())
+        if settings.action_token and not _token_matches(provided, settings.action_token):
+            _AUTH_FAILURES.append(now)
             raise HTTPException(status_code=401, detail="Invalid or missing X-Action-Token.")
-        return
-
-    if settings.action_token and not _token_matches(provided, settings.action_token):
-        with _WAKE_LOCK:
-            _AUTH_FAILURES.append(time.monotonic())
-        raise HTTPException(status_code=401, detail="Invalid or missing X-Action-Token.")
 
 
 @app.get("/api/health")
@@ -291,6 +284,8 @@ def wake_gpu(
     try:
         send_wol_magic_packet(settings.gpu_wol_mac, settings.gpu_wol_broadcast)
     except (ValueError, OSError):
+        with _WAKE_LOCK:
+            _LAST_WOL_AT = 0.0  # nothing went out: the next try is not a repeat
         logger.exception("Failed to send Wake-on-LAN magic packet")
         raise HTTPException(status_code=500, detail="Failed to send Wake-on-LAN packet.") from None
 
