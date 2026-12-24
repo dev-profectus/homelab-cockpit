@@ -1,6 +1,12 @@
 # Changelog
 
 ## [Unreleased]
+### Security
+Findings of an internal red-team review; details in [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md). Versions up to 1.6.0 are affected.
+- **A burst of requests froze the panel (P2):** every overview probed the services again and held a worker thread for up to 6 s. Requests that arrive during a reading now share it, and `/api/health` always answers at once.
+- **The example token was accepted in live mode (P3):** the `COCKPIT_ACTION_TOKEN` of `.env.example` now counts as not configured (503). If you copied it, generate your own.
+### Fixed
+- **A number too large from AdGuard Home, the GPU worker or the alert state** made `/api/overview`, `/api/metrics` and `/api/summary.md` fail with 500; only that value is dropped now.
 
 ## [1.6.0] - 2026-12-24
 ### Changed
