@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 from pathlib import Path
@@ -66,3 +67,15 @@ def test_a_packet_that_was_not_sent_starts_no_cooldown(monkeypatch: pytest.Monke
     monkeypatch.setattr(cockpit, "send_wol_magic_packet", lambda mac, broadcast: None)
     assert client.post("/api/gpu/wake", headers=AUTH).status_code == 200
     assert client.post("/api/gpu/wake", headers=AUTH).status_code == 429
+
+
+def test_the_token_of_the_example_file_opens_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    example = Path(__file__).resolve().parents[2] / ".env.example"
+    [token] = re.findall(r"^COCKPIT_ACTION_TOKEN=(.+)$", example.read_text("utf-8"), re.MULTILINE)
+    monkeypatch.setenv("COCKPIT_ACTION_TOKEN", token)
+    monkeypatch.setattr(cockpit, "send_wol_magic_packet", lambda *_args: pytest.fail("sent"))
+
+    reply = client.post("/api/gpu/wake", headers={"X-Action-Token": token})
+
+    assert reply.status_code == 503
+    assert "COCKPIT_ACTION_TOKEN is not configured" in reply.json()["detail"]

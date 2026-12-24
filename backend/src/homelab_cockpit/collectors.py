@@ -203,9 +203,10 @@ def read_adguard_stats(settings: Settings) -> AdGuardStats:
     if not data:
         return AdGuardStats(reachable=False)
 
-    total = max(0, _safe_int(data.get("num_dns_queries"), 0))
-    blocked = max(0, _safe_int(data.get("num_blocked_filtering"), 0))
-    pct = round((blocked / total) * 100.0, 1) if total > 0 else 0.0
+    # Through a float: an integer too large for one would raise in the division below.
+    total = int(_safe_float(data.get("num_dns_queries"), 0.0, min_val=0.0))
+    blocked = int(_safe_float(data.get("num_blocked_filtering"), 0.0, min_val=0.0))
+    pct = round(min(1.0, blocked / total) * 100.0, 1) if total > 0 else 0.0
     avg_sec = _safe_float(data.get("avg_processing_time"), 0.0, min_val=0.0)
     return AdGuardStats(
         reachable=True,
@@ -238,7 +239,7 @@ def read_soc_status(settings: Settings) -> SocStatus:
                         try:
                             if now - float(ts) < 3600.0:
                                 active_alerts += 1
-                        except (TypeError, ValueError):
+                        except (TypeError, ValueError, OverflowError):
                             continue
         except (ValueError, TypeError):
             pass
@@ -266,8 +267,8 @@ def read_gpu_status(settings: Settings) -> GpuStatus:
     if isinstance(models_raw, list):
         for item in models_raw:
             if isinstance(item, dict) and item.get("name"):
-                size_vram = item.get("size_vram")
-                if isinstance(size_vram, (int, float)) and size_vram > 0:
+                size_vram = _safe_float(item.get("size_vram"), 0.0)
+                if size_vram > 0:
                     gb = size_vram / (1024**3)
                     loaded.append(f"{item['name']} ({gb:.1f} GB)")
                 else:

@@ -76,6 +76,8 @@ _WAKE_LOCK = threading.Lock()
 _AUTH_FAILURES: deque[float] = deque()
 _LAST_WOL_AT: float = 0.0
 _MAX_AUTH_FAILURES_PER_MIN = 5
+# The value in .env.example is public, so a file copied without changing it has no token.
+_NO_TOKEN = ("", "change-me-to-a-long-random-token")
 _WOL_COOLDOWN_SECONDS = 10.0
 
 app = FastAPI(
@@ -130,7 +132,7 @@ def _verify_action_token(settings: Settings, provided: str | None) -> None:
                 status_code=429,
                 detail="Too many failed token attempts. Wait 60 seconds.",
             )
-        if settings.mode == "live" and not settings.action_token:
+        if settings.mode == "live" and settings.action_token in _NO_TOKEN:
             raise HTTPException(
                 status_code=503,
                 detail="COCKPIT_ACTION_TOKEN is not configured on the server.",

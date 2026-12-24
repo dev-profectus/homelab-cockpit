@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import json
+import time
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from homelab_cockpit import app as cockpit
+from homelab_cockpit import collectors
 
 client = TestClient(cockpit.app, raise_server_exceptions=False)
+LIVE_ROUTES = ("/api/overview", "/api/metrics", "/api/summary.md", "/api/gpu/status")
 
 
 @pytest.fixture
@@ -77,3 +81,39 @@ def test_a_missing_snapshot_adds_no_history_sample(snapshot: Path) -> None:
 
     snapshot.unlink()
     assert [p["cpu_percent"] for p in client.get("/api/overview").json()["history"]] == [40.0]
+
+
+HUGE = int("9" * 400)  # valid JSON, and too large for a float
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        {"num_dns_queries": 1, "num_blocked_filtering": HUGE},
+        {"num_dns_queries": HUGE, "num_blocked_filtering": HUGE},
+        {"num_dns_queries": 1, "num_blocked_filtering": 1e308},
+        {"models": [{"name": "llama3.2:3b", "size_vram": HUGE}]},
+        {"models": [{"name": "llama3.2:3b", "size_vram": float("inf")}]},
+    ],
+    ids=["blocked", "both", "ratio", "vram", "infinite vram"],
+)
+def test_a_number_too_large_from_a_service_does_not_break_the_panel(
+    snapshot: Path, reply: dict[str, object], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ADGUARD_URL", "http://adguard.test")
+    monkeypatch.setenv("GPU_OLLAMA_URL", "http://gpu.test")
+    monkeypatch.setattr(collectors, "_http_get_json", lambda *_args, **_kwargs: reply)
+
+    replies = {path: client.get(path) for path in LIVE_ROUTES}
+
+    assert {path: r.status_code for path, r in replies.items()} == dict.fromkeys(LIVE_ROUTES, 200)
+    assert 0.0 <= replies["/api/overview"].json()["adguard"]["blocked_percent"] <= 100.0
+    if "models" in reply:
+        assert replies["/api/gpu/status"].json()["loaded_models"] == ["llama3.2:3b"]
+
+
+def test_a_number_too_large_in_the_alert_state_is_skipped(snapshot: Path) -> None:
+    state = {"cooldowns": {"broken": HUGE, "recent": time.time()}}
+    snapshot.with_name("soc.json").write_text(json.dumps(state), encoding="utf-8")
+
+    assert client.get("/api/overview").json()["soc"]["active_cooldown_alerts"] == 1
