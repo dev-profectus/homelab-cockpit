@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import logging
 import threading
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Annotated
 
@@ -44,6 +46,31 @@ _LIVE_HISTORY: deque[HistoryPoint] = deque(maxlen=60)
 _HISTORY_LOCK = threading.Lock()
 _METRICS_CACHE_LOCK = threading.Lock()
 _METRICS_CACHE: tuple[float, OverviewResponse] | None = None
+
+
+class _SharedReading[T]:
+    """One live reading at a time: whoever asks while it runs waits for that same one.
+
+    A reading waits up to 6 s for services that do not answer. It runs in a thread of its own,
+    so any number of readers neither repeats it nor takes the threads the other endpoints use.
+    """
+
+    def __init__(self) -> None:
+        self._pool = ThreadPoolExecutor(max_workers=1)
+        self._lock = threading.Lock()
+        self._current: Future[T] | None = None
+
+    async def get(self, read: Callable[[Settings], T], settings: Settings) -> T:
+        with self._lock:
+            if self._current is None or self._current.done():
+                self._current = self._pool.submit(read, settings)
+            current = self._current
+        # Shielded: a client that disconnects must not cancel the reading for the others.
+        return await asyncio.shield(asyncio.wrap_future(current))
+
+
+_OVERVIEW_READING: _SharedReading[OverviewResponse] = _SharedReading()
+_GPU_READING: _SharedReading[GpuStatus] = _SharedReading()
 
 _WAKE_LOCK = threading.Lock()
 _AUTH_FAILURES: deque[float] = deque()
@@ -114,32 +141,32 @@ def _verify_action_token(settings: Settings, provided: str | None) -> None:
 
 
 @app.get("/api/health")
-def health() -> dict[str, str]:
+async def health() -> dict[str, str]:
     """Liveness endpoint for container healthchecks and Uptime Kuma."""
     settings = load_settings()
     return {"status": "ok", "version": __version__, "mode": settings.mode}
 
 
-def _get_overview_for_metrics() -> OverviewResponse:
+async def _get_overview_for_metrics() -> OverviewResponse:
     """Cache live overview briefly (10s) so frequent Prometheus scrapes avoid extra probes."""
     global _METRICS_CACHE
     settings = load_settings()
     if settings.mode != "live":
-        return get_overview()
+        return await get_overview()
     now = time.monotonic()
     with _METRICS_CACHE_LOCK:
         if _METRICS_CACHE is not None and now - _METRICS_CACHE[0] < 10.0:
             return _METRICS_CACHE[1]
-    ov = get_overview()
+    ov = await get_overview()
     with _METRICS_CACHE_LOCK:
         _METRICS_CACHE = (time.monotonic(), ov)
     return ov
 
 
 @app.get("/api/metrics", response_class=PlainTextResponse)
-def get_prometheus_metrics() -> PlainTextResponse:
+async def get_prometheus_metrics() -> PlainTextResponse:
     """Expose key homelab gauges in Prometheus plaintext exposition format."""
-    ov = _get_overview_for_metrics()
+    ov = await _get_overview_for_metrics()
     running = sum(1 for c in ov.containers if c.state == "running")
     gpu_up = 1 if ov.gpu.state == "online" else 0
     lines = [
@@ -176,10 +203,10 @@ def get_prometheus_metrics() -> PlainTextResponse:
 
 
 @app.get("/api/summary.md")
-def get_summary_markdown() -> Response:
+async def get_summary_markdown() -> Response:
     """Read-only operational briefing in Markdown, without hostnames, addresses or secrets."""
     return Response(
-        content=format_summary_markdown(_get_overview_for_metrics()),
+        content=format_summary_markdown(await _get_overview_for_metrics()),
         media_type="text/markdown; charset=utf-8",
         headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
     )
@@ -204,14 +231,18 @@ def _record_live_history(ov: OverviewResponse) -> list[HistoryPoint]:
         return list(_LIVE_HISTORY)
 
 
+def _read_overview(settings: Settings) -> OverviewResponse:
+    ov = build_live_overview(settings)
+    ov.history = _record_live_history(ov)
+    return ov
+
+
 @app.get("/api/overview", response_model=OverviewResponse)
-def get_overview() -> OverviewResponse:
+async def get_overview() -> OverviewResponse:
     """Return full aggregated telemetry snapshot."""
     settings = load_settings()
     if settings.mode == "live":
-        ov = build_live_overview(settings)
-        ov.history = _record_live_history(ov)
-        return ov
+        return await _OVERVIEW_READING.get(_read_overview, settings)
     return DEMO_STORE.get_overview()
 
 
@@ -243,11 +274,11 @@ def get_backup_status() -> BackupStatus:
 
 
 @app.get("/api/gpu/status", response_model=GpuStatus)
-def get_gpu_status() -> GpuStatus:
+async def get_gpu_status() -> GpuStatus:
     """Return live or simulated GPU worker status."""
     settings = load_settings()
     if settings.mode == "live":
-        return read_gpu_status(settings)
+        return await _GPU_READING.get(read_gpu_status, settings)
     return DEMO_STORE.get_gpu_status()
 
 
