@@ -3,7 +3,7 @@
 Internal red-team review of the API, the host collector, the static hosting and the dashboard, starting from version 1.6.0. It
 looked for authentication bypasses, injection, path traversal, race conditions, denial of service and leaks in errors and logs.
 
-**Versions up to and including 1.6.0 are affected by the findings below.** All of them are fixed on `main`, each with a test that
+**Versions up to and including 1.6.0 are affected by the findings below.** All of them are fixed in 1.6.1, each with a test that
 fails without the fix.
 
 | Id | Severity | Finding | Fix |

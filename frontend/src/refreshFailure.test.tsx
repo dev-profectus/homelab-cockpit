@@ -5,7 +5,7 @@ import type { OverviewResponse } from "./types";
 
 const overview: OverviewResponse = {
   mode: "demo",
-  version: "1.6.0",
+  version: "1.6.1",
   generated_at: "2026-12-13T12:00:00Z",
   snapshot_age_seconds: 5,
   snapshot_stale: false,

@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [1.6.1] - 2026-12-24
 ### Security
 Findings of an internal red-team review; details in [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md). Versions up to 1.6.0 are affected.
 - **A burst of requests froze the panel (P2):** every overview probed the services again and held a worker thread for up to 6 s. Requests that arrive during a reading now share it, and `/api/health` always answers at once.
