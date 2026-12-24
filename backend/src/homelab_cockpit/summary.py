@@ -45,10 +45,9 @@ def parse_backup_time(value: str) -> datetime | None:
     if match:
         value = f"{match[1]}T{match[2]}{'+00:00' if match[3] else ''}"
     try:
-        parsed = datetime.fromisoformat(value)
-    except ValueError:
+        return datetime.fromisoformat(value).astimezone(UTC)
+    except (ValueError, OverflowError, OSError):  # year 1 or 9999 shifted out of range
         return None
-    return parsed.astimezone(UTC)
 
 
 def _ram_percent(overview: OverviewResponse) -> float:

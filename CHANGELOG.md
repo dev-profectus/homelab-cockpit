@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+### Fixed
+- **A disk with `NaN`/`Infinity` sizes** reached the API as `null` (and `nan% of inf GB` in the summary); they now read as 0 and the disk, with its SMART verdict, stays listed.
+- **A backup date at the edge of the calendar** made `/api/summary.md` fail with 500; it is now reported as unreadable.
 
 ## [1.5.0] - 2026-12-18
 ### Added

@@ -143,6 +143,24 @@ def parse_containers(snap: dict[str, Any]) -> list[ContainerInfo]:
     return out
 
 
+def _finite_disk(item: dict[str, Any]) -> dict[str, Any]:
+    """Replace NaN/Infinity, so a damaged number does not hide the disk or its SMART verdict."""
+    clean = dict(item)
+    for key, fallback in (
+        ("used_gb", 0.0),
+        ("total_gb", 0.0),
+        ("used_percent", 0.0),
+        ("temp_c", None),
+    ):
+        try:
+            number = float(clean[key])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue  # absent or not a number: left for the model to judge
+        if not math.isfinite(number):
+            clean[key] = fallback
+    return clean
+
+
 def parse_storage(snap: dict[str, Any]) -> list[DiskHealth]:
     """Safely validate disk health items, skipping malformed entries."""
     raw = snap.get("storage")
@@ -153,7 +171,7 @@ def parse_storage(snap: dict[str, Any]) -> list[DiskHealth]:
         if not isinstance(item, dict):
             continue
         try:
-            out.append(DiskHealth(**item))
+            out.append(DiskHealth(**_finite_disk(item)))
         except (ValidationError, TypeError, ValueError):
             continue
     return out
