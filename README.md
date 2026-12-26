@@ -125,6 +125,14 @@ The dashboard's **Copy MD** builds the same kind of summary in the browser (titl
 
 ---
 
+## Active Alerts
+```bash
+curl http://127.0.0.1:8097/api/alerts
+```
+The dashboard's alert rules as JSON, critical first: `count`, `critical` and `alerts` (`id`, `severity`, `message`). Warnings and criticals cover SMART failure, disk over 85% (critical over 95%), RAM over 90% (critical over 97%), a failed or overdue backup, unhealthy (critical) or stopped containers, a missing or stale snapshot, and HIGH/CRITICAL Mini-SOC alerts in cooldown (critical). Messages hold no hostnames, device names, addresses or secrets. It shares the 10-second cache of `/api/metrics`, so polling adds no probes.
+
+---
+
 ## Local Development
 
 ```bash
