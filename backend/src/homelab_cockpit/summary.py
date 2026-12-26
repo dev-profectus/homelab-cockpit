@@ -10,11 +10,14 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 
-from homelab_cockpit.models import OverviewResponse
+from homelab_cockpit.models import Alert, OverviewResponse
 
 DISK_USAGE_LIMIT = 85.0
+DISK_USAGE_CRITICAL = 95.0
 RAM_USAGE_LIMIT = 90.0
+RAM_USAGE_CRITICAL = 97.0
 BACKUP_MAX_AGE_HOURS = 26.0
+BACKUP_CRITICAL_AGE_HOURS = 48.0
 
 _REDACTIONS = tuple(
     (re.compile(pattern, re.IGNORECASE), replacement)
@@ -54,42 +57,65 @@ def _ram_percent(overview: OverviewResponse) -> float:
     return overview.host.ram_used_gb / overview.host.ram_total_gb * 100
 
 
-def collect_alerts(overview: OverviewResponse, now: datetime) -> list[str]:
-    """Every real problem in the snapshot, already safe to print."""
-    alerts: list[str] = []
+def collect_alerts(overview: OverviewResponse, now: datetime) -> list[Alert]:
+    """Every real problem in the snapshot, with messages that are already safe to print."""
+    alerts: list[Alert] = []
+
+    def add(alert_id: str, severity: str, message: str) -> None:
+        alerts.append(Alert(id=alert_id, severity=severity, message=message))
+
+    if overview.snapshot_stale:
+        add("snapshot-stale", "warning", "Host telemetry snapshot is missing or stale")
     for disk in overview.storage:
+        mount = sanitize(disk.mount)
         if disk.smart_status.upper() == "FAILED":
-            alerts.append(f"SMART failure on {sanitize(disk.mount)}")
+            add(f"smart-{mount}", "critical", f"SMART failure on {mount}")
         if disk.used_percent > DISK_USAGE_LIMIT:
-            alerts.append(f"Disk {sanitize(disk.mount)} is {disk.used_percent:.1f}% full")
-    if _ram_percent(overview) > RAM_USAGE_LIMIT:
-        alerts.append(f"Memory usage at {_ram_percent(overview):.0f}%")
+            severity = "critical" if disk.used_percent > DISK_USAGE_CRITICAL else "warning"
+            add(f"disk-{mount}", severity, f"Disk {mount} is {disk.used_percent:.1f}% full")
+    ram = _ram_percent(overview)
+    if ram > RAM_USAGE_LIMIT:
+        severity = "critical" if ram > RAM_USAGE_CRITICAL else "warning"
+        add("ram", severity, f"Memory usage at {ram:.0f}%")
 
     if overview.backup.status == "degraded":
-        alerts.append("The last Restic backup run failed")
+        add("backup-failed", "critical", "The last Restic backup run failed")
     if overview.backup.last_snapshot_at:
         taken = parse_backup_time(overview.backup.last_snapshot_at)
         if taken is None:
-            alerts.append("Restic backup timestamp is unreadable")
+            add("backup-unreadable", "warning", "Restic backup timestamp is unreadable")
         elif (hours := (now - taken).total_seconds() / 3600) > BACKUP_MAX_AGE_HOURS:
-            alerts.append(f"Restic backup is overdue (last run {int(hours)}h ago)")
+            severity = "critical" if hours > BACKUP_CRITICAL_AGE_HOURS else "warning"
+            add("backup-late", severity, f"Restic backup is overdue (last run {int(hours)}h ago)")
 
-    for label, names in (
-        ("Unhealthy", [c.name for c in overview.containers if c.health.lower() == "unhealthy"]),
+    for alert_id, severity, label, names in (
         (
+            "containers-unhealthy",
+            "critical",
+            "Unhealthy",
+            [c.name for c in overview.containers if c.health.lower() == "unhealthy"],
+        ),
+        (
+            "containers-stopped",
+            "warning",
             "Stopped",
             [c.name for c in overview.containers if c.state.lower() in ("exited", "dead")],
         ),
     ):
         if names:
-            alerts.append(f"{label} containers: {', '.join(sanitize(n) for n in names)}")
+            listed = ", ".join(sanitize(n) for n in names)
+            add(alert_id, severity, f"{label} containers: {listed}")
+
+    if (count := overview.soc.active_cooldown_alerts) > 0:
+        add("soc", "critical", f"Mini-SOC has {count} active HIGH/CRITICAL alert(s)")
     return alerts
 
 
 def format_summary_markdown(overview: OverviewResponse, now: datetime | None = None) -> str:
     now = now or datetime.now(UTC)
     host = overview.host
-    alerts = collect_alerts(overview, now)
+    # A stale snapshot has its own warning line at the top.
+    alerts = [a.message for a in collect_alerts(overview, now) if a.id != "snapshot-stale"]
     if alerts:
         verdict = f"{len(alerts)} alert(s)"
     else:

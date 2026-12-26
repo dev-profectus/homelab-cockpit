@@ -74,6 +74,21 @@ class HistoryPoint(BaseModel):
     adguard_blocked_percent: float
 
 
+class Alert(BaseModel):
+    id: str
+    severity: str  # "critical" | "warning"
+    message: str
+
+
+class AlertsResponse(BaseModel):
+    mode: str
+    generated_at: str
+    snapshot_stale: bool
+    count: int
+    critical: int
+    alerts: list[Alert]
+
+
 class OverviewResponse(BaseModel):
     mode: str
     version: str

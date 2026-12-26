@@ -10,6 +10,7 @@ import time
 from collections import deque
 from collections.abc import Awaitable, Callable
 from concurrent.futures import Future, ThreadPoolExecutor
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -30,6 +31,7 @@ from homelab_cockpit.collectors import (
 from homelab_cockpit.config import Settings, load_settings
 from homelab_cockpit.demo_data import DEMO_STORE
 from homelab_cockpit.models import (
+    AlertsResponse,
     BackupStatus,
     ContainerInfo,
     DiskHealth,
@@ -38,7 +40,7 @@ from homelab_cockpit.models import (
     OverviewResponse,
     WakeResponse,
 )
-from homelab_cockpit.summary import format_summary_markdown
+from homelab_cockpit.summary import collect_alerts, format_summary_markdown
 
 logger = logging.getLogger(__name__)
 
@@ -201,6 +203,24 @@ async def get_prometheus_metrics() -> PlainTextResponse:
     return PlainTextResponse(
         "\n".join(lines),
         media_type="text/plain; version=0.0.4; charset=utf-8",
+    )
+
+
+@app.get("/api/alerts", response_model=AlertsResponse)
+async def get_alerts() -> AlertsResponse:
+    """Active alerts, critical first: the dashboard's rules for Uptime Kuma, cron or a bot.
+
+    Messages carry no hostnames, device names, addresses or secrets.
+    """
+    ov = await _get_overview_for_metrics()
+    alerts = sorted(collect_alerts(ov, datetime.now(UTC)), key=lambda a: a.severity != "critical")
+    return AlertsResponse(
+        mode=ov.mode,
+        generated_at=ov.generated_at,
+        snapshot_stale=ov.snapshot_stale,
+        count=len(alerts),
+        critical=sum(a.severity == "critical" for a in alerts),
+        alerts=alerts,
     )
 
 
