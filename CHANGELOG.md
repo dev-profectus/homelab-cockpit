@@ -1,6 +1,9 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- `GET /api/alerts`: the active alerts as JSON, critical first.
+- A critical alert for HIGH/CRITICAL Mini-SOC alerts, in the dashboard, the Markdown briefing and the health copy, and the number of active alerts above the banner.
 ### Changed
 - CI scans the Compose template with `compose-guard` 1.6.1 (34 rules).
 
