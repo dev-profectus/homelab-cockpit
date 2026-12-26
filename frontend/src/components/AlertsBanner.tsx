@@ -95,6 +95,11 @@ export function collectAlerts(data: OverviewResponse, now: number = Date.now()):
     );
   }
 
+  const soc = data.soc?.active_cooldown_alerts ?? 0;
+  if (soc > 0) {
+    add("soc", "critical", `Mini-SOC has ${soc} active HIGH/CRITICAL alert(s)`);
+  }
+
   return alerts.sort((a, b) => Number(b.severity === "critical") - Number(a.severity === "critical"));
 }
 
@@ -111,6 +116,9 @@ export function AlertsBanner({ data, now }: { data: OverviewResponse; now?: numb
         critical ? "border-rose-500/40 bg-rose-500/10" : "border-amber-500/40 bg-amber-500/10"
       }`}
     >
+      <p className="mb-2 text-xs font-semibold text-slate-200">
+        {alerts.length === 1 ? "1 active alert" : `${alerts.length} active alerts`}
+      </p>
       <ul className="space-y-1.5">
         {alerts.map((alert) => {
           const isCritical = alert.severity === "critical";
