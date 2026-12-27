@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Security
+- A huge name in the snapshot no longer stalls the alerts and the briefing for seconds, and a long list of containers is cut at 20 names.
 
 ## [1.7.0] - 2026-12-26
 ### Added

@@ -18,6 +18,9 @@ RAM_USAGE_LIMIT = 90.0
 RAM_USAGE_CRITICAL = 97.0
 BACKUP_MAX_AGE_HOURS = 26.0
 BACKUP_CRITICAL_AGE_HOURS = 48.0
+# Names come from the snapshot: the patterns below take quadratic time on a huge one.
+MAX_TEXT_LEN = 200
+MAX_LISTED_NAMES = 20
 
 _REDACTIONS = tuple(
     (re.compile(pattern, re.IGNORECASE), replacement)
@@ -36,7 +39,7 @@ _SYSTEMD_TIME = re.compile(r"(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})( UTC)?")
 
 def sanitize(value: str) -> str:
     """Remove addresses and token-like strings, then neutralize Markdown and line breaks."""
-    text = " ".join("".join(ch if ch.isprintable() else " " for ch in value).split())
+    text = " ".join("".join(ch if ch.isprintable() else " " for ch in value[:MAX_TEXT_LEN]).split())
     for pattern, replacement in _REDACTIONS:
         text = pattern.sub(replacement, text)
     return _MARKDOWN.sub(lambda m: "\\" + m.group(0), text).replace("@", "")
@@ -103,7 +106,9 @@ def collect_alerts(overview: OverviewResponse, now: datetime) -> list[Alert]:
         ),
     ):
         if names:
-            listed = ", ".join(sanitize(n) for n in names)
+            listed = ", ".join(sanitize(n) for n in names[:MAX_LISTED_NAMES])
+            if len(names) > MAX_LISTED_NAMES:
+                listed += f" and {len(names) - MAX_LISTED_NAMES} more"
             add(alert_id, severity, f"{label} containers: {listed}")
 
     if (count := overview.soc.active_cooldown_alerts) > 0:
