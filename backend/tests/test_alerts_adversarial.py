@@ -55,3 +55,17 @@ def test_thousands_of_stopped_containers_make_a_short_message(monkeypatch, tmp_p
 def test_twenty_containers_are_all_named(monkeypatch, tmp_path: Path) -> None:
     (alert,) = _alerts(monkeypatch, tmp_path, containers=[_stopped(f"c{i}") for i in range(20)])
     assert alert["message"].endswith("c19")
+
+
+@pytest.mark.parametrize(("used", "total"), [(1e308, 5e-324), (1e308, 1), (64, 8)])
+def test_memory_in_use_never_passes_the_total(monkeypatch, tmp_path: Path, used, total) -> None:
+    host = {"ram_used_gb": used, "ram_total_gb": total}
+    (alert,) = _alerts(monkeypatch, tmp_path, host=host)
+    assert alert["message"] == "Memory usage at 100%"
+
+
+@pytest.mark.parametrize(("percent", "shown"), [(1e308, "100.0% full"), (-1e308, None)])
+def test_disk_use_stays_between_0_and_100(monkeypatch, tmp_path: Path, percent, shown) -> None:
+    disk = {"device": "d", "mount": "/data", "model": "m", "used_gb": 1, "total_gb": 100}
+    alerts = _alerts(monkeypatch, tmp_path, storage=[{**disk, "used_percent": percent}])
+    assert [a["message"] for a in alerts] == ([f"Disk /data is {shown}"] if shown else [])

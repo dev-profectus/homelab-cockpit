@@ -160,6 +160,8 @@ def _finite_disk(item: dict[str, Any]) -> dict[str, Any]:
             continue  # absent or not a number: left for the model to judge
         if not math.isfinite(number):
             clean[key] = fallback
+        elif key == "used_percent":
+            clean[key] = min(100.0, max(0.0, number))
     return clean
 
 
@@ -307,13 +309,16 @@ def build_live_overview(settings: Settings) -> OverviewResponse:
     raw_lim = host_raw.get("battery_limit_percent")
     bat_lim = _safe_int(raw_lim, 0) if raw_lim is not None else None
 
+    ram_total = _safe_float(host_raw.get("ram_total_gb"), 1.0, min_val=0.1)
     host = HostMetrics(
         hostname=str(host_raw.get("hostname", "homeserver")),
         os_name=str(host_raw.get("os_name", "Linux")),
         uptime_human=str(host_raw.get("uptime_human", "unknown")),
         cpu_percent=_safe_float(host_raw.get("cpu_percent"), 0.0, min_val=0.0, max_val=100.0),
-        ram_used_gb=_safe_float(host_raw.get("ram_used_gb"), 0.0, min_val=0.0),
-        ram_total_gb=_safe_float(host_raw.get("ram_total_gb"), 1.0, min_val=0.1),
+        ram_used_gb=_safe_float(
+            host_raw.get("ram_used_gb"), 0.0, min_val=0.0, max_val=ram_total
+        ),
+        ram_total_gb=ram_total,
         cpu_temp_c=cpu_temp,
         battery_percent=bat_pct,
         battery_limit_percent=bat_lim,
