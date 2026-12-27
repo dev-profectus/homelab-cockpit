@@ -69,3 +69,14 @@ def test_disk_use_stays_between_0_and_100(monkeypatch, tmp_path: Path, percent, 
     disk = {"device": "d", "mount": "/data", "model": "m", "used_gb": 1, "total_gb": 100}
     alerts = _alerts(monkeypatch, tmp_path, storage=[{**disk, "used_percent": percent}])
     assert [a["message"] for a in alerts] == ([f"Disk /data is {shown}"] if shown else [])
+
+
+@pytest.mark.parametrize("stamp", [float("inf"), float("nan"), 1e18, "later", None])
+def test_an_impossible_cooldown_time_is_not_an_active_alert(
+    monkeypatch, tmp_path: Path, stamp: object
+) -> None:
+    state = tmp_path / "soc.json"
+    state.write_text(json.dumps({"cooldowns": {"bad": stamp, "good": time.time() - 5}}))
+    monkeypatch.setenv("SOC_STATE_PATH", str(state))
+    (alert,) = _alerts(monkeypatch, tmp_path)
+    assert alert["message"] == "Mini-SOC has 1 active HIGH/CRITICAL alert(s)"

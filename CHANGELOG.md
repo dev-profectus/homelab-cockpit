@@ -6,6 +6,7 @@
 
 ### Fixed
 - A damaged snapshot could show memory or disk use as `inf%` or as a number with hundreds of digits; both now stay within 0 to 100%.
+- A Mini-SOC cooldown with an infinite or far-future time counted as an active alert for ever.
 
 ## [1.7.0] - 2026-12-26
 ### Added

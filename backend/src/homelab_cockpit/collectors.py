@@ -239,7 +239,8 @@ def read_soc_status(settings: Settings) -> SocStatus:
                     now = time.time()
                     for ts in cooldowns.values():
                         try:
-                            if now - float(ts) < 3600.0:
+                            # A time far ahead, or infinite, would stay active for ever.
+                            if -300.0 < now - float(ts) < 3600.0:
                                 active_alerts += 1
                         except (TypeError, ValueError, OverflowError):
                             continue
