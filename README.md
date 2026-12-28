@@ -133,6 +133,20 @@ The dashboard's alert rules as JSON, critical first: `count`, `critical` and `al
 
 ---
 
+## Recent Trend
+```bash
+curl http://127.0.0.1:8097/api/history
+```
+CPU, RAM, fullest-disk and DNS-block percentages, oldest first; the dashboard draws them as sparklines. The samples live in memory only (at most 60, cleared by a restart; no database, no `docker.sock`). One is added when the telemetry is read and the host snapshot has changed, so nothing is sampled while neither the dashboard nor a monitor is asking. It shares the 10-second cache of `/api/metrics`. In the repository, not yet in a release.
+
+---
+
+## Mini-SOC Breakdown
+
+The Mini-SOC card lists the alerts of the last hour by `log-sentinel` rule, with a severity filter (All, Critical, High, Medium), **Copy report** and **Export .md**. Only the rule id is read from the shipper's state file: titles are fixed text, so source addresses, user names and log lines never reach the API, the screen or the report. The report follows the selected filter. In the repository, not yet in a release.
+
+---
+
 ## Local Development
 
 ```bash

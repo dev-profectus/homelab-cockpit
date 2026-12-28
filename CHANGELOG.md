@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- `GET /api/history`: recent CPU, RAM, fullest-disk and DNS-block readings, kept in memory only (at most 60 samples).
+- A sparkline of the fullest disk next to the existing CPU and RAM ones.
+- The Mini-SOC card lists the active alerts by rule, with a severity filter and a sanitized Markdown report to copy or download. `soc.alerts` carries rule id, severity, fixed title, count and time of the last notification, never addresses or users.
 
 ## [1.7.1] - 2026-12-27
 ### Security
