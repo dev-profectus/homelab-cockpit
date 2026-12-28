@@ -10,7 +10,8 @@ services:
         max-size: "10m"
         max-file: "3"
     # Note: for LAN Layer-2 GPU Wake-on-LAN broadcasts, use network_mode: host with --host 127.0.0.1
-    network_mode: bridge
+    # Runs on a network of this project, not on docker0. If the host firewall only lets docker0
+    # reach AdGuard or the SIEM, allow this network's subnet too.
     ports:
       - "127.0.0.1:8097:8000"
     env_file:
