@@ -24,6 +24,7 @@ import { isOverviewResponse, requestJson, RequestTimeoutError } from "./apiFetch
 import { copyText } from "./clipboard";
 import { AlertsBanner } from "./components/AlertsBanner";
 import { ShortcutsHelp } from "./components/ShortcutsHelp";
+import { SocAlerts } from "./components/SocAlerts";
 import { Sparkline } from "./components/Sparkline";
 import {
   CONTAINER_FILTERS,
@@ -666,7 +667,7 @@ export default function App() {
                 </span>
               </div>
               <div className="mt-3 flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2.5 text-xs">
-                <span className="text-slate-400">Active HIGH/CRITICAL alerts (1h)</span>
+                <span className="text-slate-400">Active alerts (1h)</span>
                 <span
                   className={`font-mono font-bold ${
                     data.soc.active_cooldown_alerts > 0 ? "text-rose-400" : "text-emerald-400"
@@ -675,6 +676,7 @@ export default function App() {
                   {data.soc.active_cooldown_alerts}
                 </span>
               </div>
+              <SocAlerts data={data} />
               <p className="mt-2 truncate font-mono text-[11px] text-slate-500">
                 Sources: {data.soc.monitored_sources.join(", ")}
               </p>

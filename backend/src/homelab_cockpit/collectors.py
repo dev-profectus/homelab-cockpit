@@ -26,8 +26,10 @@ from homelab_cockpit.models import (
     GpuStatus,
     HostMetrics,
     OverviewResponse,
+    SocAlert,
     SocStatus,
 )
+from homelab_cockpit.soc_rules import OTHER_RULE, SEVERITY_ORDER, SOC_RULES
 
 MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
 # A real snapshot or upstream reply is a few KiB; anything past this is not read whole.
@@ -219,12 +221,37 @@ def read_adguard_stats(settings: Settings) -> AdGuardStats:
     )
 
 
+def _soc_breakdown(active: list[tuple[str, float]]) -> list[SocAlert]:
+    """Group active cooldowns by rule, worst first. Unknown rules share one entry."""
+    grouped: dict[str, tuple[int, float]] = {}
+    for key, seen in active:
+        rule_id = key.split("|", 1)[0]
+        if rule_id not in SOC_RULES:
+            rule_id = OTHER_RULE[0]
+        count, latest = grouped.get(rule_id, (0, seen))
+        grouped[rule_id] = (count + 1, max(latest, seen))
+
+    alerts = []
+    for rule_id, (count, latest) in grouped.items():
+        severity, title = SOC_RULES.get(rule_id, OTHER_RULE[1:])
+        alerts.append(
+            SocAlert(
+                rule_id=rule_id,
+                severity=severity,
+                title=title,
+                count=count,
+                notified_at=datetime.fromtimestamp(latest, UTC).isoformat(timespec="seconds"),
+            )
+        )
+    return sorted(alerts, key=lambda a: (SEVERITY_ORDER[a.severity], a.rule_id))
+
+
 def read_soc_status(settings: Settings) -> SocStatus:
     """Check local log-sentinel /health endpoint and read-only shipper cooldown state."""
     health = (
         _http_get_json(f"{settings.siem_url}/health", timeout=2.0) if settings.siem_url else None
     )
-    active_alerts = 0
+    active: list[tuple[str, float]] = []
     monitored = ["/var/log/auth.log", "/var/log/ufw.log"]
 
     if settings.soc_state_path.is_file():
@@ -237,11 +264,12 @@ def read_soc_status(settings: Settings) -> SocStatus:
                 cooldowns = state.get("cooldowns")
                 if isinstance(cooldowns, dict):
                     now = time.time()
-                    for ts in cooldowns.values():
+                    for key, ts in cooldowns.items():
                         try:
                             # A time far ahead, or infinite, would stay active for ever.
-                            if -300.0 < now - float(ts) < 3600.0:
-                                active_alerts += 1
+                            seen = float(ts)
+                            if -300.0 < now - seen < 3600.0:
+                                active.append((str(key), seen))
                         except (TypeError, ValueError, OverflowError):
                             continue
         except (ValueError, TypeError):
@@ -250,8 +278,9 @@ def read_soc_status(settings: Settings) -> SocStatus:
     return SocStatus(
         reachable=bool(health and health.get("status") == "ok"),
         service_version=str(health.get("version")) if health and health.get("version") else None,
-        active_cooldown_alerts=active_alerts,
+        active_cooldown_alerts=len(active),
         monitored_sources=monitored,
+        alerts=_soc_breakdown(active),
     )
 
 

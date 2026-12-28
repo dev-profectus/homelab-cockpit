@@ -45,11 +45,20 @@ export interface AdGuardStats {
   avg_processing_ms: number;
 }
 
+export interface SocAlert {
+  rule_id: string;
+  severity: string;
+  title: string;
+  count: number;
+  notified_at: string;
+}
+
 export interface SocStatus {
   reachable: boolean;
   service_version: string | null;
   active_cooldown_alerts: number;
   monitored_sources: string[];
+  alerts?: SocAlert[];
 }
 
 export interface GpuStatus {

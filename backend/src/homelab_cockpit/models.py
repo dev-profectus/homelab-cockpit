@@ -52,11 +52,22 @@ class AdGuardStats(BaseModel):
     avg_processing_ms: float = 0.0
 
 
+class SocAlert(BaseModel):
+    """Active Mini-SOC alerts of one rule; no addresses, users or log content."""
+
+    rule_id: str
+    severity: str  # "CRITICAL" | "HIGH" | "MEDIUM" | "UNKNOWN"
+    title: str
+    count: int
+    notified_at: str
+
+
 class SocStatus(BaseModel):
     reachable: bool
     service_version: str | None = None
     active_cooldown_alerts: int = 0
     monitored_sources: list[str] = Field(default_factory=list)
+    alerts: list[SocAlert] = Field(default_factory=list)
 
 
 class GpuStatus(BaseModel):
