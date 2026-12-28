@@ -274,6 +274,9 @@ export default function App() {
 
   const ramPercent = (data.host.ram_used_gb / data.host.ram_total_gb) * 100;
   const gpuOnline = data.gpu.state === "online";
+  const diskTrend = data.history.flatMap((h) =>
+    typeof h.disk_percent === "number" ? [h.disk_percent] : []
+  );
 
   return (
     <div data-density={density} className="min-h-screen bg-slate-950 text-slate-100">
@@ -711,6 +714,12 @@ export default function App() {
           <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
             <HardDrive className="h-4 w-4 text-sky-400" /> Storage & SMART Health
           </h2>
+          {diskTrend.length > 0 && (
+            <div className="mt-2 max-w-xs">
+              <p className="text-[11px] text-slate-500">Fullest disk, recent trend</p>
+              <Sparkline values={diskTrend} strokeColor="#38bdf8" label="Fullest disk usage trend" />
+            </div>
+          )}
           <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
             {data.storage.map((disk) => (
               <div

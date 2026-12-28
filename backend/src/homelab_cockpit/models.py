@@ -72,6 +72,14 @@ class HistoryPoint(BaseModel):
     cpu_percent: float
     ram_percent: float
     adguard_blocked_percent: float
+    disk_percent: float | None = None  # fullest disk; None when no disk was reported
+
+
+class HistoryResponse(BaseModel):
+    mode: str
+    max_samples: int
+    count: int
+    points: list[HistoryPoint]
 
 
 class Alert(BaseModel):

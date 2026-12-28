@@ -65,6 +65,7 @@ export interface HistoryPoint {
   cpu_percent: number;
   ram_percent: number;
   adguard_blocked_percent: number;
+  disk_percent?: number | null;
 }
 
 export interface OverviewResponse {

@@ -109,6 +109,25 @@ describe("Homelab Cockpit App", () => {
     expect(screen.queryByText("caddy")).toBeNull();
   });
 
+  it("adds a fullest-disk sparkline once the history carries disk readings", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ...MOCK_OVERVIEW,
+          history: MOCK_OVERVIEW.history.map((h) => ({ ...h, disk_percent: 33.7 })),
+        }),
+      })
+    );
+
+    render(<App />);
+
+    await waitFor(() => expect(screen.getByLabelText("Fullest disk usage trend")).toBeTruthy());
+    expect(screen.getAllByTestId("sparkline").length).toBe(4);
+  });
+
   it("triggers POST /api/gpu/wake when clicking Wake button", async () => {
     const fetchMock = vi
       .fn()

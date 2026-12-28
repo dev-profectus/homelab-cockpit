@@ -37,6 +37,7 @@ from homelab_cockpit.models import (
     DiskHealth,
     GpuStatus,
     HistoryPoint,
+    HistoryResponse,
     OverviewResponse,
     WakeResponse,
 )
@@ -44,7 +45,10 @@ from homelab_cockpit.summary import collect_alerts, format_summary_markdown
 
 logger = logging.getLogger(__name__)
 
-_LIVE_HISTORY: deque[HistoryPoint] = deque(maxlen=60)
+# Hard caps of the in-memory trend: nothing is written to disk and a restart clears it.
+HISTORY_MAX_SAMPLES = 60
+_MAX_TIMESTAMP_LEN = 40  # the timestamp is text from the snapshot file
+_LIVE_HISTORY: deque[HistoryPoint] = deque(maxlen=HISTORY_MAX_SAMPLES)
 _HISTORY_LOCK = threading.Lock()
 _METRICS_CACHE_LOCK = threading.Lock()
 _METRICS_CACHE: tuple[float, OverviewResponse] | None = None
@@ -238,10 +242,11 @@ def _record_live_history(ov: OverviewResponse) -> list[HistoryPoint]:
     """Append a new sample to the in-memory ring buffer whenever generated_at advances."""
     ram_pct = round((ov.host.ram_used_gb / ov.host.ram_total_gb) * 100.0, 1)
     point = HistoryPoint(
-        timestamp=ov.generated_at,
+        timestamp=ov.generated_at[:_MAX_TIMESTAMP_LEN],
         cpu_percent=ov.host.cpu_percent,
         ram_percent=ram_pct,
         adguard_blocked_percent=ov.adguard.blocked_percent,
+        disk_percent=max((d.used_percent for d in ov.storage), default=None),
     )
     # A missing or unreadable snapshot (stale with no age) has only placeholder zeros.
     measured = not (ov.snapshot_stale and ov.snapshot_age_seconds == 0)
@@ -266,6 +271,24 @@ async def get_overview() -> OverviewResponse:
     if settings.mode == "live":
         return await _OVERVIEW_READING.get(_read_overview, settings)
     return DEMO_STORE.get_overview()
+
+
+@app.get("/api/history", response_model=HistoryResponse)
+async def get_history() -> HistoryResponse:
+    """Recent CPU, RAM, fullest-disk and DNS-block readings, oldest first.
+
+    It shares the 10 s cache of /api/metrics, so polling it keeps the trend going without extra
+    probes.
+    """
+    ov = await _get_overview_for_metrics()
+    if ov.mode == "live":
+        with _HISTORY_LOCK:
+            points = list(_LIVE_HISTORY)
+    else:
+        points = ov.history
+    return HistoryResponse(
+        mode=ov.mode, max_samples=HISTORY_MAX_SAMPLES, count=len(points), points=points
+    )
 
 
 @app.get("/api/containers", response_model=list[ContainerInfo])
