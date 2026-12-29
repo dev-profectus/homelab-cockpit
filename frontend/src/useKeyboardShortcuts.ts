@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 export type ShortcutAction = "refresh" | "search" | "export" | "help";
 
@@ -49,7 +49,8 @@ export function shortcutFor(event: KeyboardEvent): ShortcutAction | null {
 /** Global R / "/" / E / "?" shortcuts; ignored while the user types in form fields. */
 export function useKeyboardShortcuts(handlers: ShortcutHandlers): void {
   const latest = useRef(handlers);
-  useEffect(() => {
+  // Before the browser can deliver a key to the new screen: a passive effect may run after it.
+  useLayoutEffect(() => {
     latest.current = handlers;
   });
 

@@ -188,6 +188,23 @@ describe("keyboard shortcuts", () => {
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:snapshot");
   });
 
+  it("E works from the moment the dashboard is on screen", async () => {
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => "blob:snapshot");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    // An observer runs right after React changes the page, before its passive effects.
+    const observer = new MutationObserver(() => {
+      if (!screen.queryByText("Homelab Cockpit")) return;
+      observer.disconnect();
+      fireEvent.keyDown(document.body, { key: "e" });
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    render(<App />);
+
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+  });
+
   it("ignores shortcuts combined with Ctrl / Cmd", async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     await renderDashboard();

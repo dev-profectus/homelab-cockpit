@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Fixed
+- A keyboard shortcut pressed as the dashboard appeared could be ignored.
 - The Compose template mounts the folders of the snapshot and of the SIEM state, not the two files, so the dashboard no longer keeps showing the first values it read.
 
 ## [1.8.0] - 2026-12-28
